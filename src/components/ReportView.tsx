@@ -6,6 +6,7 @@ import {
 } from '@/lib/analytics';
 import { Bars, Card } from '@/components/ui';
 import { BacklinkTable, KeywordTable, MonthPicker, PrintButton, TrackedTable, TrendChart } from '@/components/interactive';
+import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
 
 const AGENCY = process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox';
 
@@ -24,6 +25,8 @@ const PLAIN: Record<string, { label: string; help: string }> = {
   new_users: { label: 'New visitors', help: 'People visiting your website for the first time.' },
   engagement_sec: { label: 'Time on site', help: 'Average time a visitor actively spends on your website.' },
 };
+
+const SHORT: Record<string, string> = { impressions: 'Seen on Google', ai_impressions: 'Seen in AI answers', clicks: 'Google visits', ai_clicks: 'AI answer visits' };
 
 const NEGATIVE = /decreas|declin|dropp|dipp|slipp|\bfell\b|lower than|went down|\bdown\b|loss|reduc|fewer|weak/i;
 
@@ -141,6 +144,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
     }
   }
   const heroKeys = ['impressions', 'clicks'].filter(cur);
+  const pairs = ['impressions', 'ai_impressions', 'clicks', 'ai_clicks']
+    .map((k) => ch(k))
+    .filter((c) => c.current != null && c.previous != null)
+    .map((c) => ({ label: SHORT[c.key] ?? c.label, previous: c.previous!, current: c.current! }));
   const enqTrend = sameLength && prevEnq ? { text: fmtPct(((enq - prevEnq) / prevEnq) * 100), good: enq === prevEnq ? null : enq > prevEnq } : null;
 
   const nav: [boolean, string, string][] = [
@@ -249,11 +256,22 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
               <div className="grid">{stat('image_impressions')}{stat('image_clicks')}{stat('image_position')}</div></>)}
             {hasVisitors && (<><div className="group-title">Your website</div>
               <div className="grid">{stat('active_users')}{stat('new_users')}{stat('engagement_sec')}</div></>)}
-            {changes.some((c) => c.pct != null) && (
-              <Card title="Better or worse than before" sub="Percentage change for each number. For position, going down the list is shown as worse.">
-                <Bars items={changes.filter((c) => c.pct != null).sort((a, b) => (b.good ? Math.abs(b.pct!) : -Math.abs(b.pct!)) - (a.good ? Math.abs(a.pct!) : -Math.abs(a.pct!)))
-                  .map((c) => ({ label: PLAIN[c.key]?.label ?? c.label, value: Math.abs(c.pct!), text: `${c.good ? '▲' : c.good === false ? '▼' : ''} ${fmtPct(c.pct)}`, color: c.good ? 'var(--good)' : c.good === false ? 'var(--bad)' : 'var(--chart-muted)' }))} />
-              </Card>
+            {(changes.some((c) => c.pct != null) || pairs.length > 0) && (
+              <div className="grid-2">
+                {changes.some((c) => c.pct != null) && (
+                  <Card title="Better or worse than before" sub="Change for each number. Green is better, red is worse. For position, moving down the list counts as worse.">
+                    <ChangeChart items={changes.filter((c) => c.pct != null).map((c) => ({
+                      label: PLAIN[c.key]?.label ?? c.label, pct: c.pct!, good: c.good,
+                      detail: `${fmtUnit(c.previous, unit(c.key))} → ${fmtUnit(c.current, unit(c.key))}`,
+                    }))} />
+                  </Card>
+                )}
+                {pairs.length > 0 && (
+                  <Card title="Before and now, side by side" sub="The biggest Google numbers for the previous period and this one.">
+                    <PrevNowChart items={pairs} prevLabel="Before" curLabel="Now" />
+                  </Card>
+                )}
+              </div>
             )}
           </section>
         )}
@@ -279,6 +297,9 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
               <Stat label="In the top 3 on Google" value={fmtInt(ks.top3)} help={`${fmtInt(ks.top10)} are on page 1 (top 10).`} />
               <Stat label="Almost on page 1" value={fmtInt(ks.striking)} help="Positions 8–20: the quickest wins for next month." />
             </div>
+            <Card title="Every search term on one map" sub="Each dot is one search term. Further left = higher on Google, higher up = seen more often, bigger dot = more visits. Hover a dot for details. The shaded band (positions 8–20) holds the quickest wins.">
+              <ScatterChart rows={r.keywords} />
+            </Card>
             <div className="grid-2">
               <Card title="Where your search terms rank" sub="How many search terms sit at each position on Google.">
                 <Bars items={buckets.map((b) => ({ label: b.label, value: b.queries, text: `${fmtInt(b.queries)} · ${fmtInt(b.clicks)} visits`, title: `${b.label}: ${b.queries} search terms, ${b.clicks} visits` }))} />

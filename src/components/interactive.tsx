@@ -60,9 +60,9 @@ export function TrendChart({ data }: { data: Point[] }) {
       <div className="chart-box" style={{ marginTop: 14 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 16, right: 24, bottom: 4, left: 4 }}>
-            <CartesianGrid stroke="#eef1f5" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#667085' }} tickLine={false} axisLine={{ stroke: '#e4e8f0' }} padding={{ left: 30, right: 30 }} />
-            <YAxis tick={{ fontSize: 12, fill: '#667085' }} tickLine={false} axisLine={false} width={56} reversed={!!s.lowerIsBetter}
+            <CartesianGrid stroke="#e8e6dc" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#73726c' }} tickLine={false} axisLine={{ stroke: '#d9d6c9' }} padding={{ left: 30, right: 30 }} />
+            <YAxis tick={{ fontSize: 12, fill: '#73726c' }} tickLine={false} axisLine={false} width={56} reversed={!!s.lowerIsBetter}
               tickFormatter={(v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : String(v))} domain={s.lowerIsBetter ? ['dataMin - 1', 'dataMax + 1'] : [0, 'auto']} />
             <Tooltip content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
@@ -75,8 +75,8 @@ export function TrendChart({ data }: { data: Point[] }) {
                 </div>
               );
             }} />
-            <Line type="linear" isAnimationActive={false} dataKey={key} stroke="#2f6fd6" strokeWidth={2.5} dot={{ r: 5, fill: '#2f6fd6' }} activeDot={{ r: 7 }} connectNulls
-              label={{ position: 'top', fontSize: 12, fill: '#101828', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
+            <Line type="linear" isAnimationActive={false} dataKey={key} stroke="#257de0" strokeWidth={2.5} dot={{ r: 5, fill: '#257de0' }} activeDot={{ r: 7 }} connectNulls
+              label={{ position: 'top', fontSize: 12, fill: '#1f1e1d', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
           </LineChart>
         </ResponsiveContainer>
       </div>
