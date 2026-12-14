@@ -1,6 +1,6 @@
--- Run once on your MySQL database (MySQL 5.7.8+ / 8.x, or MariaDB 10.2+).
--- phpMyAdmin: select the database -> SQL tab -> paste -> Go.
--- Command line: mysql -h HOST -u USER -p DBNAME < db/schema.sql
+-- The app creates these tables by itself on first use (src/lib/store.ts), so running this is optional.
+-- To create them by hand: phpMyAdmin -> SQL tab -> paste -> Go, or: mysql -h HOST -u USER -p DBNAME < db/schema.sql
+-- Works on MySQL 5.7.8+ / 8.x, MariaDB 10.2+ and MySQL-compatible clouds (TiDB Cloud, Aiven, AWS RDS).
 
 CREATE TABLE IF NOT EXISTS clients (
   id          CHAR(36)      NOT NULL PRIMARY KEY,

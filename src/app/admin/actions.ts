@@ -80,7 +80,7 @@ export async function uploadAction(clientId: string, _prev: UploadState | null, 
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0) return { ok: false, errors: [{ sheet: '(file)', message: 'Choose an .xlsx file first.' }], warnings: [], at };
   if (!/\.xlsx$/i.test(file.name)) return { ok: false, errors: [{ sheet: '(file)', message: 'Only .xlsx files made from the template are accepted.' }], warnings: [], at };
-  if (file.size > 8 * 1024 * 1024) return { ok: false, errors: [{ sheet: '(file)', message: 'File is larger than 8 MB.' }], warnings: [], at };
+  if (file.size > 4 * 1024 * 1024) return { ok: false, errors: [{ sheet: '(file)', message: 'File is larger than 4 MB (Vercel accepts at most 4.5 MB). Remove images or extra sheets and try again.' }], warnings: [], at };
   const client = await store.getClient(clientId);
   if (!client) return { ok: false, errors: [{ sheet: '(file)', message: 'Client not found.' }], warnings: [], at };
 
