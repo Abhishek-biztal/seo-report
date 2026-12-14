@@ -2,13 +2,13 @@ import 'server-only';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createClient as createSupabase, type SupabaseClient } from '@supabase/supabase-js';
+import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import type { Client, MonthlyReport } from './types';
 
 /**
  * Data access for clients and their monthly reports.
  *
- * - Production: Supabase (set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY). Schema: supabase/schema.sql.
+ * - Production: MySQL / MariaDB (set DATABASE_URL=mysql://user:pass@host:3306/dbname). Schema: db/schema.sql.
  * - Local development: a JSON file at data/local/db.json, seeded from data/demo/*.json on first use.
  *
  * Reports are saved as 'draft' on upload and become visible on the client link only once 'published'.
@@ -51,46 +51,57 @@ interface Backend {
   deleteReport(clientId: string, month: string): Promise<void>;
 }
 
-// ---------------------------------------------------------------- Supabase
-class SupabaseBackend implements Backend {
-  constructor(private db: SupabaseClient) {}
-  private static toClient(r: Record<string, unknown>): Client {
-    return { id: String(r.id), name: String(r.name), website: String(r.website ?? ''), shareToken: String(r.share_token), logoUrl: (r.logo_url as string) ?? null };
+// ---------------------------------------------------------------- MySQL
+type Row = RowDataPacket & Record<string, unknown>;
+
+class MysqlBackend implements Backend {
+  constructor(private pool: Pool) {}
+  private static toClient(r: Row): Client {
+    return { id: String(r.id), name: String(r.name), website: String(r.website ?? ''), shareToken: String(r.share_token), logoUrl: (r.logo_url as string | null) ?? null };
   }
-  private static toReport(r: Record<string, unknown>): StoredReport {
-    return { clientId: String(r.client_id), month: String(r.month), status: r.status as ReportStatus, uploadedAt: String(r.uploaded_at), fileName: (r.file_name as string) ?? null, warnings: Number(r.warnings ?? 0), data: r.data as MonthlyReport };
+  private static toReport(r: Row): StoredReport {
+    const up = r.uploaded_at instanceof Date ? r.uploaded_at.toISOString() : String(r.uploaded_at);
+    const data = r.data === undefined ? (undefined as unknown as MonthlyReport) : (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as MonthlyReport;
+    return { clientId: String(r.client_id), month: String(r.month), status: r.status as ReportStatus, uploadedAt: up, fileName: (r.file_name as string | null) ?? null, warnings: Number(r.warnings ?? 0), data };
   }
-  private check<T>(res: { data: T; error: { message: string } | null }): T {
-    if (res.error) throw new Error(`Database error: ${res.error.message}`);
-    return res.data;
+  private async rows(sql: string, params: unknown[] = []) {
+    const [rows] = await this.pool.query<Row[]>(sql, params);
+    return rows;
   }
-  async listClients() { return (this.check(await this.db.from('clients').select('*').order('name')) ?? []).map(SupabaseBackend.toClient); }
-  async getClient(id: string) { const d = this.check(await this.db.from('clients').select('*').eq('id', id).maybeSingle()); return d ? SupabaseBackend.toClient(d) : null; }
-  async getClientByToken(t: string) { const d = this.check(await this.db.from('clients').select('*').eq('share_token', t).maybeSingle()); return d ? SupabaseBackend.toClient(d) : null; }
-  async insertClient(c: Client) { this.check(await this.db.from('clients').insert({ id: c.id, name: c.name, website: c.website, share_token: c.shareToken, logo_url: c.logoUrl ?? null })); }
+  private async exec(sql: string, params: unknown[] = []) {
+    await this.pool.execute(sql, params as (string | number | null)[]);
+  }
+  async listClients() { return (await this.rows('SELECT * FROM clients ORDER BY name')).map(MysqlBackend.toClient); }
+  async getClient(id: string) { const [r] = await this.rows('SELECT * FROM clients WHERE id = ?', [id]); return r ? MysqlBackend.toClient(r) : null; }
+  async getClientByToken(t: string) { const [r] = await this.rows('SELECT * FROM clients WHERE share_token = ? LIMIT 1', [t]); return r ? MysqlBackend.toClient(r) : null; }
+  async insertClient(c: Client) {
+    await this.exec('INSERT INTO clients (id, name, website, share_token, logo_url) VALUES (?, ?, ?, ?, ?)', [c.id, c.name, c.website, c.shareToken, c.logoUrl ?? null]);
+  }
   async updateClient(id: string, p: Partial<Omit<Client, 'id'>>) {
-    const row: Record<string, unknown> = {};
-    if (p.name !== undefined) row.name = p.name;
-    if (p.website !== undefined) row.website = p.website;
-    if (p.shareToken !== undefined) row.share_token = p.shareToken;
-    if (p.logoUrl !== undefined) row.logo_url = p.logoUrl;
-    this.check(await this.db.from('clients').update(row).eq('id', id));
+    const cols: Record<string, unknown> = { name: p.name, website: p.website, share_token: p.shareToken, logo_url: p.logoUrl };
+    const set = Object.entries(cols).filter(([, v]) => v !== undefined);
+    if (!set.length) return;
+    await this.exec(`UPDATE clients SET ${set.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...set.map(([, v]) => v ?? null), id]);
   }
-  async deleteClient(id: string) { this.check(await this.db.from('clients').delete().eq('id', id)); }
+  async deleteClient(id: string) { await this.exec('DELETE FROM clients WHERE id = ?', [id]); } // reports go via ON DELETE CASCADE
   async listReports(clientId: string, opts: { publishedOnly?: boolean; withData?: boolean } = {}) {
-    let q = this.db.from('reports').select(opts.withData ? '*' : 'client_id,month,status,uploaded_at,file_name,warnings').eq('client_id', clientId).order('month');
-    if (opts.publishedOnly) q = q.eq('status', 'published');
-    return (this.check(await q) as unknown as Record<string, unknown>[] ?? []).map(SupabaseBackend.toReport);
+    const cols = opts.withData ? '*' : 'client_id, month, status, uploaded_at, file_name, warnings';
+    const where = opts.publishedOnly ? " AND status = 'published'" : '';
+    return (await this.rows(`SELECT ${cols} FROM reports WHERE client_id = ?${where} ORDER BY month`, [clientId])).map(MysqlBackend.toReport);
   }
   async getReport(clientId: string, month: string) {
-    const d = this.check(await this.db.from('reports').select('*').eq('client_id', clientId).eq('month', month).maybeSingle());
-    return d ? SupabaseBackend.toReport(d) : null;
+    const [r] = await this.rows('SELECT * FROM reports WHERE client_id = ? AND month = ?', [clientId, month]);
+    return r ? MysqlBackend.toReport(r) : null;
   }
   async upsertReport(r: StoredReport) {
-    this.check(await this.db.from('reports').upsert({ client_id: r.clientId, month: r.month, status: r.status, uploaded_at: r.uploadedAt, file_name: r.fileName, warnings: r.warnings, data: r.data }, { onConflict: 'client_id,month' }));
+    await this.exec(
+      `INSERT INTO reports (client_id, month, status, uploaded_at, file_name, warnings, data) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), uploaded_at = VALUES(uploaded_at), file_name = VALUES(file_name), warnings = VALUES(warnings), data = VALUES(data)`,
+      [r.clientId, r.month, r.status, new Date(r.uploadedAt).toISOString().slice(0, 23).replace('T', ' '), r.fileName, r.warnings, JSON.stringify(r.data)],
+    );
   }
-  async setStatus(clientId: string, month: string, status: ReportStatus) { this.check(await this.db.from('reports').update({ status }).eq('client_id', clientId).eq('month', month)); }
-  async deleteReport(clientId: string, month: string) { this.check(await this.db.from('reports').delete().eq('client_id', clientId).eq('month', month)); }
+  async setStatus(clientId: string, month: string, status: ReportStatus) { await this.exec('UPDATE reports SET status = ? WHERE client_id = ? AND month = ?', [status, clientId, month]); }
+  async deleteReport(clientId: string, month: string) { await this.exec('DELETE FROM reports WHERE client_id = ? AND month = ?', [clientId, month]); }
 }
 
 // ---------------------------------------------------------------- Local JSON file
@@ -153,20 +164,23 @@ class LocalBackend implements Backend {
 let backend: Backend | null = null;
 function db(): Backend {
   if (backend) return backend;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (url && key) {
-    backend = new SupabaseBackend(createSupabase(url, key, { auth: { persistSession: false, autoRefreshToken: false } }));
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    // DATABASE_SSL=true for hosts that require TLS (most cloud MySQL); leave unset for a plain server.
+    const ssl = process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined;
+    // Small pool: on Vercel every running function instance opens its own connections.
+    const pool = mysql.createPool({ uri: url, ssl, connectionLimit: 3, maxIdle: 1, idleTimeout: 60_000, timezone: 'Z', dateStrings: false, charset: 'utf8mb4' });
+    backend = new MysqlBackend(pool);
   } else {
     if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {
-      throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in production.');
+      throw new Error('DATABASE_URL must be set in production.');
     }
     backend = new LocalBackend();
   }
   return backend;
 }
 
-export const usingSupabase = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+export const usingDatabase = () => !!process.env.DATABASE_URL;
 
 // ---------------------------------------------------------------- public API
 export async function getByShareToken(token: string): Promise<ClientWithMonths | null> {

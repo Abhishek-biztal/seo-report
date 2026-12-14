@@ -8,7 +8,7 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 | Phase | What | State |
 |---|---|---|
 | 1 | Fixed Excel template, Excel parser with validation, client dashboard with month history | done |
-| 2 | Admin panel: login, clients, upload → check → draft → preview → publish, Supabase storage | done |
+| 2 | Admin panel: login, clients, upload → check → draft → preview → publish, MySQL storage | done |
 | 3 | Deploy on Vercel with your domain | your steps below |
 
 ## How the team uses it
@@ -23,11 +23,17 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 
 ## Deploy (one time)
 
-1. **Supabase** → New project → SQL Editor → paste `supabase/schema.sql` → Run.
-   Then Project Settings → API: copy the Project URL and the `service_role` key.
+1. **MySQL database** (MySQL 5.7.8+/8.x or MariaDB 10.2+), e.g. on your hosting's cPanel → MySQL Databases:
+   create a database and a user with all privileges on it. Then phpMyAdmin → that database → SQL → paste
+   `db/schema.sql` → Go.
+   **Remote access:** Vercel connects from the internet, so the MySQL server must accept outside connections
+   (cPanel → Remote MySQL → add `%`, or use a cloud MySQL such as Aiven / TiDB Cloud / AWS RDS). A database that only
+   listens on `localhost` will not work with Vercel. Use a strong password for this user.
 2. **Vercel** → Add New → Project → import `Abhishek-biztal/seo-report`.
    Before deploying, add the environment variables from `.env.example`
-   (`ADMIN_PASSWORD`, `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_AGENCY_NAME`).
+   (`ADMIN_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_SSL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_AGENCY_NAME`).
+   `DATABASE_URL` looks like `mysql://USER:PASSWORD@HOST:3306/DBNAME`; write special characters in the password
+   URL-encoded (`@` → `%40`, `#` → `%23`, space → `%20`). Set `DATABASE_SSL=true` if your host requires SSL.
    Generate `SESSION_SECRET` with `openssl rand -base64 48`.
 3. **Domain**: Vercel project → Settings → Domains → add `reports.biztalbox.com`; at your DNS provider add the
    CNAME record Vercel shows. Set `NEXT_PUBLIC_SITE_URL=https://reports.biztalbox.com` and redeploy.
@@ -40,8 +46,8 @@ npm install
 npm run dev              # http://localhost:3000/admin  (password "admin" in development)
 ```
 
-Without Supabase keys the app uses `data/local/db.json`, seeded from `data/demo/*.json`
-(`npm run import:samples` rebuilds the demo from `samples/*.xlsx`). In production on Vercel it refuses to start without Supabase.
+Without `DATABASE_URL` the app uses `data/local/db.json`, seeded from `data/demo/*.json`
+(`npm run import:samples` rebuilds the demo from `samples/*.xlsx`). In production on Vercel it refuses to start without `DATABASE_URL`.
 
 ## Files
 
@@ -51,10 +57,10 @@ Without Supabase keys the app uses `data/local/db.json`, seeded from `data/demo/
 - `scripts/convert_grafdoer.py` — one-off conversion of the old free-form reports (numbers from screenshots typed in, marked in comments).
 - `src/lib/parseReport.ts` — reads a filled template; returns `errors` (upload refused) and `warnings` (accepted, shown to the uploader).
 - `src/lib/analytics.ts` — changes, keyword buckets, striking distance, low CTR, movers, tracked-keyword changes, history.
-- `src/lib/store.ts` — data access: Supabase in production, local JSON file in development.
+- `src/lib/store.ts` — data access: MySQL in production, local JSON file in development.
 - `src/lib/auth.ts`, `src/middleware.ts` — team password login with a signed cookie; guards `/admin`.
 - `src/app/admin/*` — admin panel (clients, upload, preview, publish).
-- `supabase/schema.sql` — database tables (RLS on, server-only access).
+- `db/schema.sql` — MySQL tables (`clients`, `reports`; a report's parsed data is stored as JSON text).
 - `src/app/r/[token]/page.tsx` + `src/components/ReportView.tsx` — the client dashboard.
 
 ## What the uploader checks

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { listClients, listReportMeta, usingSupabase } from '@/lib/store';
+import { listClients, listReportMeta, usingDatabase } from '@/lib/store';
 import { monthLabel } from '@/lib/analytics';
 import { createClientAction } from './actions';
 
@@ -10,8 +10,8 @@ export default async function AdminHome() {
   const metas = await Promise.all(clients.map((c) => listReportMeta(c.id)));
   return (
     <main className="page">
-      {!usingSupabase() && (
-        <div className="notice">Running on the local file store (no Supabase keys set). Fine for testing; set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before going live.</div>
+      {!usingDatabase() && (
+        <div className="notice">Running on the local file store (DATABASE_URL is not set). Fine for testing; set DATABASE_URL to your MySQL database before going live.</div>
       )}
       <section className="section">
         <div className="section-head"><h2>Clients</h2><p>Open a client to upload a month, preview it and publish it to their link.</p></div>
