@@ -37,14 +37,14 @@ export function PrintButton() {
 // ---------------- trend chart ----------------
 type Point = Record<string, number | string | null>;
 const SERIES: { key: string; label: string; lowerIsBetter?: boolean }[] = [
-  { key: 'clicks', label: 'Clicks' },
-  { key: 'impressions', label: 'Impressions' },
-  { key: 'ai_impressions', label: 'AI Overview impr.' },
-  { key: 'active_users', label: 'Active users' },
+  { key: 'clicks', label: 'Visits from Google' },
+  { key: 'impressions', label: 'Seen on Google' },
+  { key: 'ai_impressions', label: 'Seen in AI answers' },
+  { key: 'active_users', label: 'Visitors' },
   { key: 'enquiries', label: 'Enquiries' },
   { key: 'page1', label: 'Keywords on page 1' },
-  { key: 'avg_position', label: 'Avg. position', lowerIsBetter: true },
-  { key: 'backlinks', label: 'Backlinks built' },
+  { key: 'avg_position', label: 'Average position', lowerIsBetter: true },
+  { key: 'backlinks', label: 'Links built' },
 ];
 
 export function TrendChart({ data }: { data: Point[] }) {
@@ -115,12 +115,12 @@ export function KeywordTable({ rows }: { rows: KeywordRow[] }) {
   return (
     <div>
       <div className="tools">
-        <input className="input" type="search" placeholder="Search a keyword…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
+        <input className="input" type="search" placeholder="Search a search term…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
         <span className="muted small">{nf.format(filtered.length)} keywords</span>
       </div>
       <div className="twrap">
         <table className="t">
-          <thead><tr>{th('query', 'Keyword', false, 1)}{th('clicks', 'Clicks', true)}{th('impressions', 'Impressions', true)}{th('ctr', 'CTR %', true)}{th('position', 'Position', true, 1)}</tr></thead>
+          <thead><tr>{th('query', 'Search term', false, 1)}{th('clicks', 'Visits', true)}{th('impressions', 'Seen', true)}{th('ctr', 'Click rate %', true)}{th('position', 'Position', true, 1)}</tr></thead>
           <tbody>
             {sorted.slice(0, limit).map((r) => (
               <tr key={r.query}><td>{r.query}</td><td className="r">{n0(r.clicks)}</td><td className="r">{n0(r.impressions)}</td><td className="r">{r.ctr.toFixed(2)}</td><td className="r">{r.position.toFixed(1)}</td></tr>
@@ -162,7 +162,7 @@ export function TrackedTable({ rows, hasHistory }: { rows: TrackedWithChange[]; 
       </div>
       <div className="twrap">
         <table className="t">
-          <thead><tr>{th('keyword', 'Keyword', false, 1)}{th('position', 'Position', true, 1)}{hasHistory && th('change', 'Change', true)}{th('page', 'Page', true, 1)}<th>Target page</th></tr></thead>
+          <thead><tr>{th('keyword', 'Keyword', false, 1)}{th('position', 'Position', true, 1)}{hasHistory && th('change', 'Change', true)}{th('page', 'Google page', true, 1)}<th>Your page</th></tr></thead>
           <tbody>
             {sorted.slice(0, limit).map((r, i) => (
               <tr key={r.keyword + r.targetUrl + i}>
@@ -199,7 +199,7 @@ export function BacklinkTable({ rows }: { rows: BacklinkRow[] }) {
       </div>
       <div className="twrap">
         <table className="t">
-          <thead><tr><th className="r">#</th><th>Type</th><th>Website</th><th>Live link</th></tr></thead>
+          <thead><tr><th className="r">#</th><th>Type</th><th>Website</th><th>Link</th></tr></thead>
           <tbody>
             {filtered.slice(0, limit).map((r, i) => (
               <tr key={i}>
