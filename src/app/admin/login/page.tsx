@@ -20,16 +20,19 @@ async function login(formData: FormData) {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next } = await searchParams;
   return (
-    <main className="page" style={{ maxWidth: 420, paddingTop: 80 }}>
-      <div className="card">
-        <h2>SEO reports — admin</h2>
-        <p className="muted small">Team login. Clients use their own share links and never need this.</p>
-        <form action={login} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+    <main className="a-login">
+      <div className="a-login-card">
+        <span className="a-logo a-logo-lg">{(process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox').slice(0, 1).toUpperCase()}</span>
+        <h1>SEO reports</h1>
+        <p>Team login. Clients don’t need this — they open their own link.</p>
+        <form action={login} className="a-stack" style={{ marginTop: 18 }}>
           <input type="hidden" name="next" value={next ?? '/admin'} />
-          <input className="input" style={{ maxWidth: 'none' }} type="text" name="username" placeholder="Username" autoComplete="username" autoFocus required />
-          <input className="input" style={{ maxWidth: 'none' }} type="password" name="password" placeholder="Password" autoComplete="current-password" required />
-          {error && <p className="bad-text small" style={{ margin: 0 }}>Wrong username or password.</p>}
-          <button className="btn btn-primary" type="submit">Log in</button>
+          <label className="a-field"><span>Username</span>
+            <input className="a-input" type="text" name="username" autoComplete="username" autoFocus required /></label>
+          <label className="a-field"><span>Password</span>
+            <input className="a-input" type="password" name="password" autoComplete="current-password" required /></label>
+          {error && <div className="a-alert a-alert-bad a-alert-sm"><div>Wrong username or password.</div></div>}
+          <button className="a-btn a-btn-primary a-btn-block" type="submit">Log in</button>
         </form>
       </div>
     </main>

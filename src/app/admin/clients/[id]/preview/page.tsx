@@ -12,11 +12,12 @@ export default async function Preview({ params, searchParams }: { params: Promis
   if (!data) notFound();
   if (!data.months.length) {
     return (
-      <main className="page" style={{ maxWidth: 620 }}>
-        <h2>{data.client.name}: no month saved yet</h2>
-        <p className="muted">Nothing has been saved for this client. Go back, choose the filled template (.xlsx) and press
-          <b> Upload &amp; check</b>. A month is saved only when the green “Saved as a draft” box appears.</p>
-        <p><a href={`/admin/clients/${id}`}>Back to admin</a></p>
+      <main className="a-page" style={{ maxWidth: 620 }}>
+        <div className="a-empty">
+          <div className="a-empty-title">{data.client.name}: no month uploaded yet</div>
+          <p>Upload the Excel file on the client page. A month is saved when the green “saved as a draft” box appears.</p>
+          <p><a className="a-btn a-btn-primary" href={`/admin/clients/${id}`}>Back to {data.client.name}</a></p>
+        </div>
       </main>
     );
   }

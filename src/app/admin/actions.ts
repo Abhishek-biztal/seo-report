@@ -69,32 +69,60 @@ export interface UploadState {
   ok: boolean;
   month?: string;
   replaced?: boolean;
+  /** what was read from the file, e.g. [{ label: 'keywords', n: 1000 }] */
+  found?: { label: string; n: number }[];
+  fileName?: string;
   errors: ParseIssue[];
   warnings: ParseIssue[];
   at: number;
 }
 
+const fail = (message: string, at: number, sheet = 'File'): UploadState => ({ ok: false, errors: [{ sheet, message }], warnings: [], at });
+
 export async function uploadAction(clientId: string, _prev: UploadState | null, formData: FormData): Promise<UploadState> {
   await requireAdmin();
   const at = Date.now();
-  const file = formData.get('file');
-  if (!(file instanceof File) || file.size === 0) return { ok: false, errors: [{ sheet: '(file)', message: 'Choose an .xlsx file first.' }], warnings: [], at };
-  if (!/\.xlsx$/i.test(file.name)) return { ok: false, errors: [{ sheet: '(file)', message: 'Only .xlsx files made from the template are accepted.' }], warnings: [], at };
-  if (file.size > 4 * 1024 * 1024) return { ok: false, errors: [{ sheet: '(file)', message: 'File is larger than 4 MB (Vercel accepts at most 4.5 MB). Remove images or extra sheets and try again.' }], warnings: [], at };
-  const client = await store.getClient(clientId);
-  if (!client) return { ok: false, errors: [{ sheet: '(file)', message: 'Client not found.' }], warnings: [], at };
+  try {
+    const file = formData.get('file');
+    if (!(file instanceof File) || file.size === 0) return fail('Choose an Excel file first.', at);
+    if (/\.(xls|ods|csv|numbers)$/i.test(file.name)) {
+      return fail('This is not an .xlsx file. In Google Sheets choose File → Download → Microsoft Excel (.xlsx); in Excel choose Save As → Excel Workbook (.xlsx).', at);
+    }
+    if (file.size > 4 * 1024 * 1024) return fail('The file is larger than 4 MB. Remove screenshots/images from the sheet (the numbers are enough) and upload again.', at);
+    const client = await store.getClient(clientId);
+    if (!client) return fail('This client no longer exists. Go back to the client list.', at);
 
-  const res = await parseReport(Buffer.from(await file.arrayBuffer()));
-  if (!res.report) return { ok: false, errors: res.errors, warnings: res.warnings, at };
-  const warnings = [...res.warnings];
-  if (res.report.info.clientName.toLowerCase() !== client.name.toLowerCase()) {
-    warnings.unshift({ sheet: 'Report Info', message: `This file is for "${res.report.info.clientName}" but you are uploading to "${client.name}". Check before publishing.` });
+    const monthField = String(formData.get('month') ?? '').trim();
+    const res = await parseReport(Buffer.from(await file.arrayBuffer()), {
+      month: /^\d{4}-\d{2}$/.test(monthField) ? monthField : undefined,
+      clientName: client.name,
+    });
+    if (!res.report) return { ok: false, errors: res.errors, warnings: res.warnings, at, fileName: file.name };
+    const warnings = [...res.warnings];
+    const fileClient = res.report.info.clientName.trim();
+    if (fileClient && fileClient.toLowerCase() !== client.name.toLowerCase()) {
+      warnings.unshift({ sheet: 'Client', message: `The file says "${fileClient}" but you are uploading to "${client.name}". Check before publishing.` });
+    }
+    const r = res.report;
+    const month = r.info.reportMonth;
+    const existing = await store.getReport(clientId, month);
+    await store.saveDraft({ clientId, month, fileName: file.name, warnings: warnings.length, data: r });
+    revalidatePath(`/admin/clients/${clientId}`);
+    revalidatePath('/admin');
+    const found = ([
+      ['headline number', Object.values(r.summary).filter((v) => v.current != null).length],
+      ['keyword', r.keywords.length],
+      ['tracked ranking', r.tracked.length],
+      ['enquiry type', r.leads.length],
+      ['region', r.regions.length],
+      ['backlink', r.backlinks.length],
+      ['highlight', r.highlights.length],
+    ] as [string, number][]).filter(([, n]) => n > 0).map(([label, n]) => ({ label: n === 1 ? label : `${label}s`, n }));
+    return { ok: true, month, replaced: !!existing, found, fileName: file.name, errors: [], warnings, at };
+  } catch (e) {
+    console.error('upload failed', e);
+    return fail('Something went wrong while saving. Please try again; if it keeps happening, send a screenshot of this message.', at);
   }
-  const month = res.report.info.reportMonth;
-  const existing = await store.getReport(clientId, month);
-  await store.saveDraft({ clientId, month, fileName: file.name, warnings: warnings.length, data: res.report });
-  revalidatePath(`/admin/clients/${clientId}`);
-  return { ok: true, month, replaced: !!existing, errors: [], warnings, at };
 }
 
 export async function publishAction(clientId: string, month: string) {

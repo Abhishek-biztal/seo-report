@@ -15,9 +15,16 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 
 1. Log in at `/admin` with the team username and password.
 2. **Add client** (name + website). Each client gets a secret link `/r/<token>`.
-3. Fill `SEO_Report_Template.xlsx` (download link in the admin bar) for the month and **Upload & check**.
-   - Errors (wrong headers, `54,00`, logins in Backlinks…) → nothing is saved; the cell is named.
-   - Passes → saved as a **Draft**. Uploading the same month again replaces it.
+3. Upload the month's Excel on the client page (drag it onto the box). Two layouts are understood:
+   - the team's Google Sheet report (Performance Overview, All Non Branded Keywords, Important Keyword, Backlinks) —
+     in Google Sheets use File → Download → Microsoft Excel (.xlsx);
+   - `SEO_Report_Template.xlsx` (link in the admin bar).
+   Tables are found by their header row and values by their label, so row positions and sheet order do not matter.
+   Values like `331k`, `35s`, `0.007` (CTR) and `54,00` are converted and listed as notes. The month is read from the file
+   ("Reporting Period: December" + the year in the text) or chosen in the form. Screenshots are not read.
+   - Upload is refused only if the file has no report data or no month; the message names the sheets it found.
+   - Login columns (email / username / password) in Backlinks are never read or stored.
+   - Otherwise it is saved as a **Draft**. Uploading the same month again replaces it.
 4. **Preview** (shows drafts), then **Publish**. The client link now shows that month too.
 5. **Copy link** and send it. **Make a new link** if it reached the wrong person (old link dies at once).
 
@@ -64,13 +71,15 @@ Without `DATABASE_URL` the app uses `data/local/db.json`, seeded from `data/demo
 - `db/schema.sql` — MySQL tables (`clients`, `reports`; a report's parsed data is stored as JSON text).
 - `src/app/r/[token]/page.tsx` + `src/components/ReportView.tsx` — the client dashboard.
 
-## What the uploader checks
+## What the uploader does with a file
 
-- All 10 sheets present, header rows unchanged.
-- Numbers are numbers. `331k` / `35s` are accepted with a warning; `54,00` (misplaced comma) is refused.
-- CTR written as a fraction (0.007) is converted to 0.7% with a warning.
-- Clicks never exceed impressions; positions in range; report month like `2026-12`.
-- Backlinks sheet refuses extra columns or email addresses, so logins never reach a client.
+- Finds tables by header (keywords: Query/Top queries + Clicks + Impressions + Position; rankings: Keyword + Page + Rank;
+  backlinks: Website + link; comparison: Previous + Current/Last N Days) and single values by label.
+- Converts `331k`, `2.28K`, `35s`, `1m 5s`, `0.007` CTR, `54,00` and lists each kind once as a note.
+- Fills CTR from clicks ÷ impressions when the file has none.
+- Reads Clarity numbers, enquiry counts and regions from the sentences in the old Performance Overview sheet.
+- Never reads email / username / password columns; skips backlink rows that contain an email address.
+- Hides dashboard sections the file had no data for.
 
 ## Notes
 

@@ -46,6 +46,20 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
   const highlights = r.highlights.filter((h) => h.type !== 'Action Plan');
   const plan = r.highlights.filter((h) => h.type === 'Action Plan');
 
+  // show only what this month's file actually had
+  const cur = (k: string) => r.summary[k]?.current != null;
+  const hasSearch = ['impressions', 'clicks', 'ctr', 'avg_position'].some(cur);
+  const hasVisitors = ['active_users', 'new_users', 'engagement_sec'].some(cur);
+  const hasPerf = hasSearch || hasAi || hasImage || hasVisitors;
+  const hasSummary = !!r.info.summary || r.highlights.length > 0;
+  const hasKw = r.keywords.length > 0;
+  const hasTracked = r.tracked.length > 0;
+  const hasLeads = r.leads.some((l) => l.sessions != null);
+  const frustration = ['quick_backs_pct', 'dead_clicks_pct', 'rage_clicks_pct', 'excessive_scroll_pct'].filter((k) => beh(k) != null);
+  const hasVisitorKpis = ['sessions', 'unique_users', 'pages_per_session', 'active_time_sec'].some((k) => beh(k) != null);
+  const hasLeadSection = hasLeads || hasVisitorKpis || r.regions.length > 0 || r.topPages.length > 0 || frustration.length > 0;
+  const hasBl = r.backlinks.length > 0;
+
   return (
     <>
       {banner}
@@ -78,19 +92,19 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
 
       <nav className="nav" aria-label="Sections">
         <div className="nav-inner">
-          <a href="#summary">Summary</a>
-          <a href="#performance">Performance</a>
-          <a href="#trend">Month by month</a>
-          <a href="#keywords">Keywords</a>
-          <a href="#tracked">Rankings</a>
-          <a href="#leads">Leads &amp; visitors</a>
-          <a href="#backlinks">Backlinks</a>
+          {hasSummary && <a href="#summary">Summary</a>}
+          {hasPerf && <a href="#performance">Performance</a>}
+          {hist.length > 1 && <a href="#trend">Month by month</a>}
+          {hasKw && <a href="#keywords">Keywords</a>}
+          {hasTracked && <a href="#tracked">Rankings</a>}
+          {hasLeadSection && <a href="#leads">Leads &amp; visitors</a>}
+          {hasBl && <a href="#backlinks">Backlinks</a>}
         </div>
       </nav>
 
       <main className="page">
         {/* SUMMARY */}
-        <section className="section" id="summary">
+        {hasSummary && <section className="section" id="summary">
           <div className="card summary-card">
             <div>
               <h2>Summary</h2>
@@ -112,30 +126,30 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
               </div>
             )}
           </div>
-        </section>
+        </section>}
 
         {/* PERFORMANCE */}
-        <section className="section" id="performance">
+        {hasPerf && <section className="section" id="performance">
           <div className="section-head">
             <h2>Search performance</h2>
             <p>Google Search Console and Google Analytics. Each card compares this period with the one just before it.</p>
           </div>
-          <div className="kpi-group-title">Google Search</div>
-          <div className="grid">{kpi('impressions')}{kpi('clicks')}{kpi('ctr')}{kpi('avg_position', 'Average position')}</div>
+          {hasSearch && (<><div className="kpi-group-title">Google Search</div>
+            <div className="grid">{kpi('impressions')}{kpi('clicks')}{kpi('ctr')}{kpi('avg_position', 'Average position')}</div></>)}
           {hasAi && (<><div className="kpi-group-title">AI search (Google AI Overviews)</div>
             <div className="grid">{kpi('ai_impressions')}{kpi('ai_clicks')}</div></>)}
           {hasImage && (<><div className="kpi-group-title">Image search</div>
             <div className="grid">{kpi('image_impressions', 'Impressions')}{kpi('image_clicks', 'Clicks')}{kpi('image_position', 'Average position')}</div></>)}
-          <div className="kpi-group-title">Website visitors</div>
-          <div className="grid">{kpi('active_users')}{kpi('new_users')}{kpi('engagement_sec')}</div>
-          <Card title="What improved and what slipped" sub="Change versus the previous period. For position, a lower number is better.">
+          {hasVisitors && (<><div className="kpi-group-title">Website visitors</div>
+            <div className="grid">{kpi('active_users')}{kpi('new_users')}{kpi('engagement_sec')}</div></>)}
+          {changes.some((c) => c.pct != null) && <Card title="What improved and what slipped" sub="Change versus the previous period. For position, a lower number is better.">
             <Bars items={changes.filter((c) => c.pct != null).sort((a, b) => (b.good ? Math.abs(b.pct!) : -Math.abs(b.pct!)) - (a.good ? Math.abs(a.pct!) : -Math.abs(a.pct!)))
               .map((c) => ({ label: c.label, value: Math.abs(c.pct!), text: fmtPct(c.pct), color: c.good ? 'var(--good)' : c.good === false ? 'var(--bad)' : 'var(--chart-muted)' }))} />
-          </Card>
-        </section>
+          </Card>}
+        </section>}
 
         {/* TREND */}
-        <section className="section" id="trend">
+        {hist.length > 1 && <section className="section" id="trend">
           <div className="section-head">
             <h2>Month by month</h2>
             <p>Every report you upload adds a point here.</p>
@@ -144,12 +158,12 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             <div className="notice">Reports in this chart cover different numbers of days ({hist.map((h) => `${h.label}: ${h.days ?? '?'} days`).join(', ')}), so totals are not directly comparable.</div>
           )}
           <Card>
-            {hist.length > 1 ? <TrendChart data={hist} /> : <p className="muted">The trend appears once a second month is uploaded.</p>}
+            <TrendChart data={hist} />
           </Card>
-        </section>
+        </section>}
 
         {/* KEYWORDS */}
-        <section className="section" id="keywords">
+        {hasKw && <section className="section" id="keywords">
           <div className="section-head">
             <h2>Keywords</h2>
             <p>Non-branded searches that showed {client.name} in Google. Google hides rare searches, so these add up to less than the site total.</p>
@@ -196,10 +210,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             </Card>
           </div>
           <Card title="All keywords"><KeywordTable rows={r.keywords} /></Card>
-        </section>
+        </section>}
 
         {/* TRACKED */}
-        <section className="section" id="tracked">
+        {hasTracked && <section className="section" id="tracked">
           <div className="section-head">
             <h2>Rankings of important keywords</h2>
             <p>Keywords we track by hand, each with the page meant to rank. Position = (results page − 1) × 10 + rank on that page.</p>
@@ -227,40 +241,40 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             </Card>
           </div>
           <Card title="All tracked keywords"><TrackedTable rows={tracked} hasHistory={ts.hasHistory} /></Card>
-        </section>
+        </section>}
 
         {/* LEADS */}
-        <section className="section" id="leads">
+        {hasLeadSection && <section className="section" id="leads">
           <div className="section-head">
             <h2>Leads &amp; visitors</h2>
             <p>From Microsoft Clarity and Google Analytics for the same period.</p>
           </div>
           <div className="grid">
-            <div className="card kpi">
+            {hasLeads && <div className="card kpi">
               <div className="label">Enquiry actions</div>
               <div className="value">{fmtInt(enq)}</div>
               <div className="foot">{sameLength && prevEnq != null && prevEnq > 0 && <ChangeChip pct={((enq - prevEnq) / prevEnq) * 100} good={enq === prevEnq ? null : enq > prevEnq} />}{prevEnq != null && <span>{prevNote(prevEnq)}</span>}</div>
-            </div>
+            </div>}
             {['sessions', 'unique_users', 'pages_per_session', 'active_time_sec'].map((k) => beh(k) != null && (
               <Kpi key={k} label={BEHAVIOUR_METRICS.find((x) => x.key === k)!.label} value={fmtUnit(beh(k), behUnit(k))}
                 note={k === 'unique_users' && beh('new_user_sessions_pct') != null ? `${beh('new_user_sessions_pct')}% sessions new` : k === 'sessions' && beh('bot_sessions') != null ? `${fmtInt(beh('bot_sessions'))} bots excluded` : undefined} />
             ))}
           </div>
           <div className="grid-2">
-            <Card title="Enquiries by channel" sub="Sessions with each action. Outbound clicks and add-to-cart are not counted as enquiries.">
+            {hasLeads && <Card title="Enquiries by channel" sub="Sessions with each action. Outbound clicks and add-to-cart are not counted as enquiries.">
               <Bars items={r.leads.filter((l) => l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))
                 .map((l) => ({ label: l.event, value: l.sessions!, color: l.isEnquiry ? 'var(--brand-2)' : 'var(--chart-muted)' }))} />
-            </Card>
-            <Card title="Top regions" sub="Sessions by state.">
+            </Card>}
+            {r.regions.length > 0 && <Card title="Top regions" sub="Sessions by state.">
               <Bars items={r.regions.map((x) => ({ label: x.region, value: x.sessions }))} />
-            </Card>
+            </Card>}
           </div>
           <div className="grid-2">
-            <Card title="Visitor experience" sub="Share of sessions with each frustration signal. Lower is better.">
+            {frustration.length > 0 && <Card title="Visitor experience" sub="Share of sessions with each frustration signal. Lower is better.">
               <Bars max={Math.max(20, ...['quick_backs_pct', 'dead_clicks_pct', 'rage_clicks_pct', 'excessive_scroll_pct'].map((k) => beh(k) ?? 0))}
                 items={['quick_backs_pct', 'dead_clicks_pct', 'rage_clicks_pct', 'excessive_scroll_pct'].filter((k) => beh(k) != null)
                   .map((k) => ({ label: BEHAVIOUR_METRICS.find((x) => x.key === k)!.label, value: beh(k)!, text: `${beh(k)}%`, color: beh(k)! >= 5 ? 'var(--warn)' : 'var(--good)' }))} />
-            </Card>
+            </Card>}
             {r.topPages.length > 0 && (
               <Card title="Most visited pages" sub="Google Analytics.">
                 <div className="twrap" style={{ maxHeight: 320 }}>
@@ -270,10 +284,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
               </Card>
             )}
           </div>
-        </section>
+        </section>}
 
         {/* BACKLINKS */}
-        <section className="section" id="backlinks">
+        {hasBl && <section className="section" id="backlinks">
           <div className="section-head">
             <h2>Backlinks built this month</h2>
             <p>Links the team created to {client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')} during the period.</p>
@@ -287,7 +301,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             <Card title="Links by type"><Bars items={bl.byType} /></Card>
             <Card title="All links"><BacklinkTable rows={r.backlinks} /></Card>
           </div>
-        </section>
+        </section>}
       </main>
 
       <footer className="footer">
