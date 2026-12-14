@@ -7,3 +7,4 @@ next-env.d.ts
 preview/
 data/local/
 !.env.example
+downloads/
