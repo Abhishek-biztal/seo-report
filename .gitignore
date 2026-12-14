@@ -4,7 +4,7 @@ node_modules
 .env
 *.tsbuildinfo
 next-env.d.ts
-preview/
+/preview/
 data/local/
 !.env.example
-downloads/
+/downloads/
