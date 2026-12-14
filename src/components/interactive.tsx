@@ -10,7 +10,7 @@ const nf = new Intl.NumberFormat('en-IN');
 const n0 = (v: number | null | undefined) => (v == null ? '—' : nf.format(Math.round(v)));
 
 // ---------------- month picker / print ----------------
-export function MonthPicker({ months, current }: { months: { value: string; label: string }[]; current: string }) {
+export function MonthPicker({ months, current, onChange }: { months: { value: string; label: string }[]; current: string; onChange?: (month: string) => void }) {
   const router = useRouter();
   const sp = useSearchParams();
   return (
@@ -19,6 +19,7 @@ export function MonthPicker({ months, current }: { months: { value: string; labe
       aria-label="Report month"
       value={current}
       onChange={(e) => {
+        if (onChange) { onChange(e.target.value); return; }
         const q = new URLSearchParams(sp.toString());
         q.set('m', e.target.value);
         router.push(`?${q.toString()}`, { scroll: false });

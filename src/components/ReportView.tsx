@@ -9,7 +9,7 @@ import { BacklinkTable, KeywordTable, MonthPicker, PrintButton, TrackedTable, Tr
 
 const AGENCY = process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox';
 
-export function ReportView({ client, months, m, banner }: { client: Client; months: MonthlyReport[]; m?: string; banner?: React.ReactNode }) {
+export function ReportView({ client, months, m, banner, onMonthChange }: { client: Client; months: MonthlyReport[]; m?: string; banner?: React.ReactNode; onMonthChange?: (month: string) => void }) {
   const idx = Math.max(0, months.findIndex((r) => r.info.reportMonth === m));
   const curIdx = m && months.some((r) => r.info.reportMonth === m) ? idx : months.length - 1;
   const r = months[curIdx];
@@ -69,7 +69,7 @@ export function ReportView({ client, months, m, banner }: { client: Client; mont
           </div>
           <div className="top-actions">
             <Suspense>
-              <MonthPicker current={r.info.reportMonth} months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} />
+              <MonthPicker onChange={onMonthChange} current={r.info.reportMonth} months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} />
             </Suspense>
             <PrintButton />
           </div>
