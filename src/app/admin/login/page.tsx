@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
-import { SESSION_COOKIE, checkPassword, makeSession } from '@/lib/auth';
+import { SESSION_COOKIE, checkLogin, makeSession } from '@/lib/auth';
 
 export const metadata = { title: 'Admin login' };
 
 async function login(formData: FormData) {
   'use server';
-  const ok = await checkPassword(String(formData.get('password') ?? ''));
+  const ok = await checkLogin(String(formData.get('username') ?? ''), String(formData.get('password') ?? ''));
   const next = String(formData.get('next') ?? '/admin');
   if (!ok) {
     await new Promise((r) => setTimeout(r, 800)); // slow down guessing
@@ -26,8 +26,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className="muted small">Team login. Clients use their own share links and never need this.</p>
         <form action={login} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
           <input type="hidden" name="next" value={next ?? '/admin'} />
-          <input className="input" style={{ maxWidth: 'none' }} type="password" name="password" placeholder="Team password" autoFocus required />
-          {error && <p className="bad-text small" style={{ margin: 0 }}>Wrong password.</p>}
+          <input className="input" style={{ maxWidth: 'none' }} type="text" name="username" placeholder="Username" autoComplete="username" autoFocus required />
+          <input className="input" style={{ maxWidth: 'none' }} type="password" name="password" placeholder="Password" autoComplete="current-password" required />
+          {error && <p className="bad-text small" style={{ margin: 0 }}>Wrong username or password.</p>}
           <button className="btn btn-primary" type="submit">Log in</button>
         </form>
       </div>

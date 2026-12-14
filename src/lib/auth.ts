@@ -1,5 +1,5 @@
 /**
- * Admin session: one shared team password (ADMIN_PASSWORD) and an HMAC-signed cookie (SESSION_SECRET).
+ * Admin session: one team login (ADMIN_USERNAME + ADMIN_PASSWORD) and an HMAC-signed cookie (SESSION_SECRET).
  * Uses Web Crypto so the same code runs in middleware (edge) and in server actions (node).
  */
 export const SESSION_COOKIE = 'seo_admin';
@@ -37,9 +37,13 @@ export async function verifySession(value: string | undefined | null): Promise<b
   return safeEqual(sig, await hmac(exp));
 }
 
-export async function checkPassword(input: string): Promise<boolean> {
-  const real = process.env.ADMIN_PASSWORD ?? (process.env.NODE_ENV !== 'production' ? 'admin' : '');
-  if (!real) return false;
-  // compare HMACs so length differences don't leak through timing
-  return safeEqual(await hmac('pw:' + input), await hmac('pw:' + real));
+export async function checkLogin(username: string, password: string): Promise<boolean> {
+  const dev = process.env.NODE_ENV !== 'production';
+  const realUser = process.env.ADMIN_USERNAME || 'admin';
+  const realPass = process.env.ADMIN_PASSWORD ?? (dev ? 'admin' : '');
+  if (!realPass) return false;
+  // compare HMACs so length differences don't leak through timing; check both before answering
+  const userOk = safeEqual(await hmac('u:' + username.trim().toLowerCase()), await hmac('u:' + realUser.trim().toLowerCase()));
+  const passOk = safeEqual(await hmac('pw:' + password), await hmac('pw:' + realPass));
+  return userOk && passOk;
 }

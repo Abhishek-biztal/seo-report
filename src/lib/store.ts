@@ -199,10 +199,15 @@ function db(): Backend {
   if (backend) return backend;
   const url = process.env.DATABASE_URL;
   if (url) {
-    // DATABASE_SSL=true for hosts that require TLS (most cloud MySQL); leave unset for a plain server.
-    const ssl = process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined;
+    const u = new URL(url);
+    // Query options some providers append (e.g. ?sslaccept=strict) are for other drivers; SSL is decided here instead.
+    u.search = '';
+    // SSL: on for known cloud hosts and when DATABASE_SSL=true; off when DATABASE_SSL=false (e.g. a cPanel server without SSL).
+    const cloud = /(tidbcloud\.com|psdb\.cloud|aivencloud\.com|rds\.amazonaws\.com)$/i.test(u.hostname);
+    const wantSsl = process.env.DATABASE_SSL ? process.env.DATABASE_SSL === 'true' : cloud;
+    const ssl = wantSsl ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : undefined;
     // Small pool: on Vercel every running function instance opens its own connections.
-    const pool = mysql.createPool({ uri: url, ssl, connectionLimit: 3, maxIdle: 1, idleTimeout: 60_000, timezone: 'Z', dateStrings: false, charset: 'utf8mb4' });
+    const pool = mysql.createPool({ uri: u.toString(), ssl, connectionLimit: 3, maxIdle: 1, idleTimeout: 60_000, timezone: 'Z', dateStrings: false, charset: 'utf8mb4' });
     backend = new MysqlBackend(pool);
   } else {
     if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {

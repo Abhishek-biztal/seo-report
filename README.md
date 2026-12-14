@@ -13,7 +13,7 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 
 ## How the team uses it
 
-1. Log in at `/admin` with the team password.
+1. Log in at `/admin` with the team username and password.
 2. **Add client** (name + website). Each client gets a secret link `/r/<token>`.
 3. Fill `SEO_Report_Template.xlsx` (download link in the admin bar) for the month and **Upload & check**.
    - Errors (wrong headers, `54,00`, logins in Backlinks…) → nothing is saved; the cell is named.
@@ -23,20 +23,19 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 
 ## Deploy on Vercel (one time)
 
-1. **MySQL database that accepts connections from the internet** (Vercel is not on your server).
-   Easiest: a free MySQL-compatible cloud database such as TiDB Cloud Serverless or Aiven for MySQL. Create it and copy
-   its connection details. (cPanel MySQL also works if the host allows Remote MySQL: add `%` there.)
-   The app creates its tables on first use; you do not need to run `db/schema.sql`.
-2. **Vercel** → Add New → Project → import `Abhishek-biztal/seo-report`. Before deploying, add these environment variables:
-   - `DATABASE_URL` = `mysql://USER:PASSWORD@HOST:PORT/DBNAME` (in the password write `@` as `%40`, `#` as `%23`, space as `%20`)
-   - `DATABASE_SSL` = `true` for cloud databases (TiDB, Aiven, RDS); leave empty for a cPanel database without SSL
-   - `ADMIN_PASSWORD` = the team password for `/admin`
+1. **Vercel** → Add New → Project → import `Abhishek-biztal/seo-report` (let the first deploy run; it will show an error until step 2–3 are done).
+2. **Database**: in the Vercel project → Storage (or Integrations) → add **TiDB Cloud** (free, MySQL-compatible) and
+   connect it to this project. It fills `DATABASE_URL` for you. Any other MySQL reachable from the internet also works:
+   set `DATABASE_URL` yourself. The app creates its tables on first use.
+3. Vercel project → Settings → Environment Variables:
+   - `ADMIN_USERNAME`, `ADMIN_PASSWORD` = the team login for `/admin`
    - `SESSION_SECRET` = a random string of 40+ characters (`openssl rand -base64 48`)
    - `NEXT_PUBLIC_AGENCY_NAME` = `biztalbox`
-   Deploy.
-3. **Domain**: Vercel project → Settings → Domains → add e.g. `reports.biztalbox.com`; add the CNAME record Vercel shows
+   - (only if you set `DATABASE_URL` by hand: `mysql://USER:PASSWORD@HOST:PORT/DBNAME`, with `@` in the password written as `%40`)
+   Then Deployments → ⋯ → Redeploy.
+4. **Subdomain**: Vercel project → Settings → Domains → add e.g. `reports.biztalbox.com`; add the CNAME record Vercel shows
    at your DNS provider. Add `NEXT_PUBLIC_SITE_URL=https://reports.biztalbox.com` and redeploy.
-4. Open `/admin`, add Grafdoer, upload `samples/Grafdoer_2026-11.xlsx` and `samples/Grafdoer_2026-12.xlsx`, publish both.
+5. Open `/admin`, add Grafdoer, upload `samples/Grafdoer_2026-11.xlsx` and `samples/Grafdoer_2026-12.xlsx`, publish both.
 
 Uploads are limited to 4 MB (Vercel accepts request bodies up to 4.5 MB); a filled template is about 70 KB.
 Vercel's free Hobby plan is for non-commercial use; client work for an agency needs the Pro plan.
