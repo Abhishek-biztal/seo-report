@@ -7,17 +7,41 @@ uploads it, and the client sees every month on one secret link: `https://<your-d
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Fixed Excel template, Excel parser with validation, client dashboard with month history | done (demo data) |
-| 2 | Admin panel: login, clients, upload + preview + publish, Supabase storage | next |
-| 3 | Custom domain on Vercel, logo per client, email when a report is published | after phase 2 |
+| 1 | Fixed Excel template, Excel parser with validation, client dashboard with month history | done |
+| 2 | Admin panel: login, clients, upload → check → draft → preview → publish, Supabase storage | done |
+| 3 | Deploy on Vercel with your domain | your steps below |
+
+## How the team uses it
+
+1. Log in at `/admin` with the team password.
+2. **Add client** (name + website). Each client gets a secret link `/r/<token>`.
+3. Fill `SEO_Report_Template.xlsx` (download link in the admin bar) for the month and **Upload & check**.
+   - Errors (wrong headers, `54,00`, logins in Backlinks…) → nothing is saved; the cell is named.
+   - Passes → saved as a **Draft**. Uploading the same month again replaces it.
+4. **Preview** (shows drafts), then **Publish**. The client link now shows that month too.
+5. **Copy link** and send it. **Make a new link** if it reached the wrong person (old link dies at once).
+
+## Deploy (one time)
+
+1. **Supabase** → New project → SQL Editor → paste `supabase/schema.sql` → Run.
+   Then Project Settings → API: copy the Project URL and the `service_role` key.
+2. **Vercel** → Add New → Project → import `Abhishek-biztal/seo-report`.
+   Before deploying, add the environment variables from `.env.example`
+   (`ADMIN_PASSWORD`, `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_AGENCY_NAME`).
+   Generate `SESSION_SECRET` with `openssl rand -base64 48`.
+3. **Domain**: Vercel project → Settings → Domains → add `reports.biztalbox.com`; at your DNS provider add the
+   CNAME record Vercel shows. Set `NEXT_PUBLIC_SITE_URL=https://reports.biztalbox.com` and redeploy.
+4. Open `/admin`, add Grafdoer, upload `samples/Grafdoer_2026-11.xlsx` and `samples/Grafdoer_2026-12.xlsx`, publish both.
 
 ## Run locally
 
 ```bash
 npm install
-npm run import:samples   # parses samples/*.xlsx into data/demo/*.json
-npm run dev              # http://localhost:3000 -> demo client link
+npm run dev              # http://localhost:3000/admin  (password "admin" in development)
 ```
+
+Without Supabase keys the app uses `data/local/db.json`, seeded from `data/demo/*.json`
+(`npm run import:samples` rebuilds the demo from `samples/*.xlsx`). In production on Vercel it refuses to start without Supabase.
 
 ## Files
 
@@ -27,8 +51,11 @@ npm run dev              # http://localhost:3000 -> demo client link
 - `scripts/convert_grafdoer.py` — one-off conversion of the old free-form reports (numbers from screenshots typed in, marked in comments).
 - `src/lib/parseReport.ts` — reads a filled template; returns `errors` (upload refused) and `warnings` (accepted, shown to the uploader).
 - `src/lib/analytics.ts` — changes, keyword buckets, striking distance, low CTR, movers, tracked-keyword changes, history.
-- `src/lib/store.ts` — data access. Demo reads `data/demo/*.json`; phase 2 replaces it with Supabase.
-- `src/app/r/[token]/page.tsx` — the client dashboard.
+- `src/lib/store.ts` — data access: Supabase in production, local JSON file in development.
+- `src/lib/auth.ts`, `src/middleware.ts` — team password login with a signed cookie; guards `/admin`.
+- `src/app/admin/*` — admin panel (clients, upload, preview, publish).
+- `supabase/schema.sql` — database tables (RLS on, server-only access).
+- `src/app/r/[token]/page.tsx` + `src/components/ReportView.tsx` — the client dashboard.
 
 ## What the uploader checks
 
