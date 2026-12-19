@@ -4,8 +4,8 @@ import {
   backlinkStats, enquiries, isEnquiry, fmtCount, fmtDate, fmtInt, fmtPct, fmtUnit, history, keywordMovers, keywordStats,
   lowCtr, monthLabel, positionBuckets, striking, summaryChanges, trackedBands, trackedStats, trackedWithChange, type Change,
 } from '@/lib/analytics';
-import { Bars, Card } from '@/components/ui';
-import { BacklinkTable, KeywordTable, MonthPicker, PresentButton, PrintButton, TrackedTable, TrendChart } from '@/components/interactive';
+import { Bars, Card, SegmentBar, type Segment } from '@/components/ui';
+import { BacklinkTable, KeywordTable, MonthPicker, PresentButton, PrintButton, StickyNav, TrackedTable, TrendChart } from '@/components/interactive';
 import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
 import { AGENCY } from '@/lib/agency';
 
@@ -210,6 +210,27 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
     ...(hasLeads ? ['Make the contact, quote and WhatsApp buttons easier to find on key pages.'] : []),
   ].slice(0, 4);
 
+  // ---- this month in pictures (part-of-whole bars) ----
+  const CAT = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
+  const OTHER = '#c9c6ba';
+  const topN = (items: { label: string; value: number }[], n = 5): Segment[] => {
+    const sorted = [...items].filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+    const head = sorted.slice(0, n).map((x, i) => ({ ...x, color: CAT[i] }));
+    const rest = sorted.slice(n).reduce((a, x) => a + x.value, 0);
+    return rest > 0 ? [...head, { label: 'Other', value: rest, color: OTHER }] : head;
+  };
+  const rankSegs: Segment[] = hasKw ? [
+    { label: 'Top 3 on Google', value: buckets[0].queries, color: '#0f4a96', note: `${buckets[0].clicks} visits` },
+    { label: 'Rest of page 1 (4–10)', value: buckets[1].queries, color: '#2370cd', note: `${buckets[1].clicks} visits` },
+    { label: 'Page 2 (11–20)', value: buckets[2].queries, color: '#519ced', note: `${buckets[2].clicks} visits` },
+    { label: 'Further back (21+)', value: buckets[3].queries + buckets[4].queries, color: '#84b9f3', note: `${buckets[3].clicks + buckets[4].clicks} visits` },
+  ] : [];
+  const enqSegs = topN(r.leads.filter((l) => isEnquiry(l) && l.sessions != null).map((l) => ({ label: l.event, value: l.sessions! })));
+  const enqTop = enqSegs[0];
+  const placeSegs = r.regions.length ? topN(r.regions.map((x) => ({ label: x.region, value: x.sessions })), 5) : [];
+  const linkSegs = topN(bl.byType, 4);
+  const pct0 = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
   const nav: [boolean, string, string][] = [
     [true, 'summary', 'Summary'], [!!(r.info.summary || wins.length || watch.length || overall.length), 'team', 'Team notes'], [hasPerf, 'performance', 'Google'], [hist.length > 1, 'trend', 'Month by month'],
     [hasKw, 'keywords', 'Searches'], [hasTracked, 'tracked', 'Rankings'], [hasLeadSection, 'leads', 'Enquiries'],
@@ -217,7 +238,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
   ];
 
   return (
-    <div className="report">
+    <div className="report" id="top">
       {banner}
       <header className="topbar">
         <div className="topbar-inner">
@@ -247,11 +268,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
         </div>
       </header>
 
-      <nav className="nav" aria-label="Sections">
-        <div className="nav-inner">
-          {nav.filter(([show]) => show).map(([, id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-        </div>
-      </nav>
+      <StickyNav title={`${client.name} · ${monthLabel(r.info.reportMonth, true)}`} items={nav.filter(([show]) => show).map(([, id, label]) => ({ id, label }))} />
 
       <main className="page">
         {/* THE STORY: one screen a business owner understands */}
@@ -279,6 +296,38 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
                   </li>
                 ))}
               </ol>
+            </div>
+          )}
+
+          {(rankSegs.length > 0 || enqSegs.length > 0 || placeSegs.length > 0 || linkSegs.length > 0) && (
+            <div className="pic-grid">
+              {rankSegs.length > 0 && (
+                <Card title="Where your search terms rank" sub="All the searches that showed your website, by their place on Google.">
+                  <div className="pic-big">{page1Share}%<small>on page 1 of Google</small></div>
+                  <SegmentBar segments={rankSegs} unit="search terms" />
+                  <Insight>Page 1 search terms bring <b>{page1ClickShare}%</b> of the visits. The <b>{fmtInt(buckets[2].queries)}</b> on page 2 are the next ones to push up.</Insight>
+                </Card>
+              )}
+              {enqSegs.length > 0 && (
+                <Card title="How people contacted you" sub="Each enquiry by the way the visitor reached out.">
+                  <div className="pic-big">{fmtInt(enq)}<small>enquiries</small></div>
+                  <SegmentBar segments={enqSegs} unit="enquiries" />
+                  {enqTop && <Insight><b>{enqTop.label}</b> brought the most enquiries ({pct0(enqTop.value, enq)}%).</Insight>}
+                </Card>
+              )}
+              {placeSegs.length > 0 ? (
+                <Card title="Where visitors came from" sub="Visits from the top states in this report.">
+                  <div className="pic-big">{placeSegs[0].label}<small>sent the most visitors</small></div>
+                  <SegmentBar segments={placeSegs} unit="visits" />
+                  <Insight>Your top {Math.min(5, r.regions.length)} states sent <b>{fmtInt(placeSegs.reduce((a, x) => a + (x.label === 'Other' ? 0 : x.value), 0))}</b> visits; <b>{placeSegs[0].label}</b> alone sent {fmtInt(placeSegs[0].value)}.</Insight>
+                </Card>
+              ) : linkSegs.length > 0 && (
+                <Card title="Links we built for you" sub="New links from other websites, by type.">
+                  <div className="pic-big">{fmtInt(bl.links)}<small>new links</small></div>
+                  <SegmentBar segments={linkSegs} unit="links" />
+                  <Insight>From <b>{fmtInt(bl.domains)}</b> different websites. Links like these help Google trust your site.</Insight>
+                </Card>
+              )}
             </div>
           )}
 

@@ -106,6 +106,55 @@ export function PresentButton() {
   );
 }
 
+/**
+ * Section menu that stays at the top of the screen. It marks the section on screen,
+ * and once the page header has scrolled away it shows the client name and a way back up.
+ */
+export function StickyNav({ title, items }: { title: string; items: { id: string; label: string }[] }) {
+  const [active, setActive] = useState(items[0]?.id ?? '');
+  const [scrolled, setScrolled] = useState(false);
+  const ids = items.map((i) => i.id).join(',');
+  useEffect(() => {
+    const els = ids.split(',').map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 160);
+      // the last section whose top has passed the line just under the menu
+      let cur = els[0]?.id ?? '';
+      for (const el of els) if (el.getBoundingClientRect().top <= 90) cur = el.id;
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = els[els.length - 1]?.id ?? cur;
+      setActive(cur);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+  }, [ids]);
+  // keep the active pill in view on narrow screens
+  useEffect(() => {
+    document.querySelector(`.nav a[data-id="${active}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active]);
+  const go = (e: React.MouseEvent, id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    e.preventDefault();
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    history.replaceState(null, '', `${location.pathname}${location.search}#${id}`);
+  };
+  return (
+    <nav className={`nav${scrolled ? ' is-scrolled' : ''}`} aria-label="Sections">
+      <div className="nav-inner">
+        <span className="nav-id">{title}</span>
+        <div className="nav-links">
+          {items.map((i) => (
+            <a key={i.id} href={`#${i.id}`} data-id={i.id} className={active === i.id ? 'on' : undefined} aria-current={active === i.id ? 'true' : undefined} onClick={(e) => go(e, i.id)}>{i.label}</a>
+          ))}
+        </div>
+        <button type="button" className="nav-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Back to top">↑ Top</button>
+      </div>
+    </nav>
+  );
+}
+
 export function PrintButton() {
   return <button className="btn btn-ghost" onClick={() => window.print()}>Download PDF</button>;
 }

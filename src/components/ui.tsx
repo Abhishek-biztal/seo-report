@@ -58,3 +58,38 @@ export function Bars({ items, max }: { items: BarItem[]; max?: number }) {
     </div>
   );
 }
+
+export interface Segment { label: string; value: number; color: string; note?: string }
+
+/**
+ * One whole split into a few parts: a tall segmented bar plus a legend list with
+ * the exact count and share of each part. Read at a glance; prints cleanly.
+ */
+export function SegmentBar({ segments, unit }: { segments: Segment[]; unit: string }) {
+  const parts = segments.filter((s) => s.value > 0);
+  const total = parts.reduce((a, s) => a + s.value, 0);
+  if (!total) return <p className="muted small">No data this month.</p>;
+  const pct = (v: number) => (v / total) * 100;
+  const pctText = (v: number) => { const p = pct(v); return p >= 10 ? `${Math.round(p)}%` : `${p.toFixed(1).replace(/\.0$/, '')}%`; };
+  return (
+    <div className="segbar">
+      <div className="segbar-track" role="img" aria-label={parts.map((s) => `${s.label}: ${s.value} ${unit} (${pctText(s.value)})`).join(', ')}>
+        {parts.map((s) => (
+          <div key={s.label} className="segbar-seg" style={{ flexGrow: s.value, background: s.color }} title={`${s.label}: ${s.value.toLocaleString('en-IN')} ${unit} (${pctText(s.value)})${s.note ? ` · ${s.note}` : ''}`}>
+            {pct(s.value) >= 12 && <span>{pctText(s.value)}</span>}
+          </div>
+        ))}
+      </div>
+      <ul className="segbar-legend">
+        {parts.map((s) => (
+          <li key={s.label}>
+            <i style={{ background: s.color }} />
+            <span className="seg-l">{s.label}</span>
+            <span className="seg-v">{s.value.toLocaleString('en-IN')}</span>
+            <span className="seg-p">{pctText(s.value)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

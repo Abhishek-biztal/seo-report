@@ -57,7 +57,7 @@ export function ChangeChart({ items }: { items: ChangeItem[] }) {
   return (
     <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
       {W0 > 0 && (
-        <svg width={W} height={H} role="img" aria-label="Change for each number versus the previous period">
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Change for each number versus the previous period">
           <line x1={x0} x2={x0} y1={0} y2={H} className="c-ref" />
           {rows.map((r, i) => {
             const y = i * (bh + gap);
@@ -101,7 +101,7 @@ export function PrevNowChart({ items, prevLabel, curLabel }: { items: PairItem[]
       </div>
       <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
         {W0 > 0 && (
-          <svg width={W} height={H} role="img" aria-label={`${prevLabel} and ${curLabel} side by side`}>
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label={`${prevLabel} and ${curLabel} side by side`}>
             <line x1={0} x2={W} y1={H - mb} y2={H - mb} className="c-axis" />
             {items.map((r, i) => {
               const cx = band * i + band / 2;
@@ -154,7 +154,7 @@ export function ScatterChart({ rows }: { rows: KeywordRow[] }) {
       </div>
       <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
         {W0 > 0 && (
-          <svg width={W} height={H} role="img" aria-label="Each search term by Google position and times seen">
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Each search term by Google position and times seen">
             <rect x={x(8)} y={m.t} width={x(20) - x(8)} height={H - m.t - m.b} className="c-band" />
             <text x={(x(8) + x(20)) / 2} y={m.t + 14} textAnchor="middle" className="c-tick">8–20</text>
             {yticks.map((t) => (
