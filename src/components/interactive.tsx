@@ -30,6 +30,26 @@ export function MonthPicker({ months, current, onChange }: { months: { value: st
   );
 }
 
+
+const ICON_PATHS: Record<string, string> = {
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  google: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l4.5 4.5',
+  searches: 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4',
+  rankings: 'M5 20V12M12 20V5M19 20v-8M3 20h18',
+  enquiries: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
+  links: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  help: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
+};
+function TabIcon({ id, fallback }: { id: string; fallback: string }) {
+  const d = ICON_PATHS[id];
+  if (!d) return <i aria-hidden>{fallback}</i>;
+  return (
+    <i aria-hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+    </i>
+  );
+}
+
 export interface TabDef { id: string; label: string; short?: string; icon: string; content: React.ReactNode }
 
 /**
@@ -109,11 +129,18 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
           {tabs.map((t) => (
             <a key={t.id} href={`#${t.id}`} className={t.id === active ? 'on' : undefined} aria-current={t.id === active ? 'page' : undefined}
               onClick={(e) => { e.preventDefault(); open(t.id); }}>
-              <i aria-hidden>{t.icon}</i>{t.label}
+              <TabIcon id={t.id} fallback={t.icon} /><span>{t.label}</span>
             </a>
           ))}
         </nav>
-        <div className="dash-foot">Prepared by {agency}</div>
+        <div className="dash-foot">
+          <span>Report prepared by</span>
+          <div className="dash-agency">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/biztal-logo.png" alt={agency} width={120} height={53} />
+          </div>
+          <b>{agency}</b>
+        </div>
       </aside>
 
       <div className="dash-main">
@@ -138,13 +165,17 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
           </section>
         ))}
 
-        <footer className="dash-footer">Prepared by {agency} for {brand} · {period}</footer>
+        <footer className="dash-footer">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/biztal-logo.png" alt="" width={54} height={24} />
+          <span>Prepared by <b>{agency}</b> for {brand} · {period}</span>
+        </footer>
       </div>
 
       <nav className="dash-tabbar" aria-label="Report sections">
         {tabs.slice(0, 6).map((t) => (
           <a key={t.id} href={`#${t.id}`} className={t.id === active ? 'on' : undefined} onClick={(e) => { e.preventDefault(); open(t.id); }}>
-            <i aria-hidden>{t.icon}</i><span>{t.short ?? t.label}</span>
+            <TabIcon id={t.id} fallback={t.icon} /><span>{t.short ?? t.label}</span>
           </a>
         ))}
       </nav>
