@@ -30,7 +30,10 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
               {' · '}{published.length ? `${published.length} month${published.length > 1 ? 's' : ''} live` : 'nothing live yet'}</p>
           </div>
         </div>
-        {reports.length > 0 && <Link className="a-btn" href={`/admin/clients/${id}/preview`} target="_blank">Preview dashboard ↗</Link>}
+        <div className="a-row">
+          {reports.length > 0 && <Link className="a-btn" href={`/admin/clients/${id}/preview`} target="_blank">Team preview ↗</Link>}
+          {published.length > 0 && <a className="a-btn a-btn-primary" href={shareUrl} target="_blank" rel="noopener noreferrer">Open client report ↗</a>}
+        </div>
       </div>
 
       <div className="a-grid-main">
@@ -40,7 +43,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
               <div className="a-step">1</div>
               <div>
                 <h2>Upload this month’s report</h2>
-                <p>Upload the Excel. It is checked and saved as a draft; the client sees nothing until you publish.</p>
+                <p>Upload the Excel. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
               </div>
             </div>
             <UploadForm action={uploadAction.bind(null, id)} clientId={id} shareUrl={shareUrl} />
@@ -93,7 +96,6 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
             </div>
             <CopyLink url={shareUrl} />
             <div className="a-share-foot">
-              <a className="a-btn a-btn-sm" href={shareUrl} target="_blank" rel="noopener noreferrer">Open client link ↗</a>
               <span className="a-hint">Anyone with this link can view the report. No login needed.</span>
             </div>
             <div className="a-share-foot">
