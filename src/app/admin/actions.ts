@@ -103,6 +103,33 @@ export async function uploadChunkAction(clientId: string, uploadId: string, idx:
   return { ok: true };
 }
 
+const normName = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+const normSite = (t: string) => t.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#\s]/)[0];
+const sameName = (a: string, b: string) => { const x = normName(a), y = normName(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)))); };
+
+/**
+ * Stops one brand's report from going into another brand: the brand name or website in the file
+ * (Report Info sheet), and the file name, must not point to a different client.
+ * Returns the error to show, or null when the file belongs to this client.
+ */
+async function brandMismatch(client: { id: string; name: string; website: string }, fileBrand: string, fileSite: string, fileName: string): Promise<string | null> {
+  const brand = fileBrand.trim();
+  const site = normSite(fileSite || '');
+  const mySite = normSite(client.website || '');
+  const nameOk = brand ? sameName(brand, client.name) : null;
+  const siteOk = site && mySite ? site === mySite : null;
+  const label = [brand && `“${brand}”`, site].filter(Boolean).join(' / ');
+  if (nameOk === false && siteOk !== true) return `This file is for ${label}, not ${client.name}. Upload it to the right client, or fix the brand name and website in the “Report Info” sheet.`;
+  if (siteOk === false && nameOk !== true) return `This file is for the website ${site}, but ${client.name} is ${mySite}. Upload it to the right client, or fix the website in the “Report Info” sheet.`;
+  // the file name names another client (e.g. "Woodver December SEO Report.xlsx" uploaded to Grafdoer)
+  const fn = normName(fileName.replace(/\.xlsx$/i, ''));
+  if (!fn.includes(normName(client.name))) {
+    const other = (await store.listClients()).find((c) => c.id !== client.id && normName(c.name).length >= 4 && fn.includes(normName(c.name)));
+    if (other && nameOk !== true && siteOk !== true) return `The file name says ${other.name}, but you are uploading to ${client.name}. Upload it to ${other.name} instead.`;
+  }
+  return null;
+}
+
 /** Joins the pieces and reads the Excel report (numbers + screenshots). */
 export async function finishUploadAction(clientId: string, uploadId: string, opts: { fileName: string; month: string; publish: boolean }): Promise<UploadState> {
   await requireAdmin();
@@ -128,10 +155,8 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     const res = await parseReport(buf, { month: monthField, clientName: client.name });
     if (!res.report) return { ok: false, errors: res.errors, warnings: res.warnings, at, fileName };
     const warnings = [...res.warnings];
-    const fileClient = res.report.info.clientName.trim();
-    if (fileClient && fileClient.toLowerCase() !== client.name.toLowerCase()) {
-      warnings.unshift({ sheet: 'Client', message: `The file says "${fileClient}" but you are uploading to "${client.name}". Check before publishing.` });
-    }
+    const mismatch = await brandMismatch(client, res.report.info.clientName, res.report.info.website, fileName);
+    if (mismatch) return { ok: false, errors: [{ sheet: 'Client', message: mismatch }], warnings: [], at, fileName };
     const r = res.report;
     const month = r.info.reportMonth;
     const existing = await store.getReport(clientId, month);
