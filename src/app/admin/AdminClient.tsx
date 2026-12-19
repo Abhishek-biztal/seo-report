@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFormStatus } from 'react-dom';
-import { addScreenshotAction, createClientAction, deleteAssetAction, finishUploadAction, publishAction, setShotSourceAction, uploadChunkAction, type UploadState } from './actions';
+import { addScreenshotAction, createClientAction, deleteAssetAction, deleteClientAction, finishUploadAction, publishAction, setShotSourceAction, uploadChunkAction, type UploadState } from './actions';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (ym: string) => { const [y, m] = ym.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
@@ -343,4 +343,20 @@ export function ScreenshotManager({ clientId, token, months, shots }: { clientId
       {err && <div className="a-alert a-alert-bad"><div className="a-alert-icon">!</div><div>{err}</div></div>}
     </div>
   );
+}
+
+/** Delete a client from the client list: asks the user to type the name, then removes the client with all months and pictures. */
+export function DeleteClientButton({ id, name }: { id: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const go = async () => {
+    const typed = window.prompt(`Delete "${name}" with all its months, screenshots and its client link?\n\nThis cannot be undone. Type the client name to confirm:`);
+    if (typed == null) return;
+    if (typed.trim() !== name) { window.alert('The name did not match, so nothing was deleted.'); return; }
+    setBusy(true);
+    const fd = new FormData(); fd.set('confirm', name);
+    try { await deleteClientAction(id, fd); } catch { /* redirect */ }
+    router.refresh();
+  };
+  return <button type="button" className="a-btn a-btn-sm a-btn-danger" onClick={go} disabled={busy}>{busy ? 'Deleting…' : 'Delete'}</button>;
 }

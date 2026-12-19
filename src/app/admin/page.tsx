@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { listClients, listReportMeta, usingDatabase } from '@/lib/store';
 import { monthLabel } from '@/lib/analytics';
 import { siteUrl } from './actions';
-import { AddClientButton, CopyLink } from './AdminClient';
+import { AddClientButton, CopyLink, DeleteClientButton } from './AdminClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +61,7 @@ export default async function AdminHome() {
                 <div className="a-client-actions">
                   <Link href={`/admin/clients/${c.id}`} className="a-btn a-btn-sm a-btn-primary">Upload / manage</Link>
                   <CopyLink url={`${base}/r/${c.shareToken}`} compact />
+                  <DeleteClientButton id={c.id} name={c.name} />
                 </div>
               </div>
             );
