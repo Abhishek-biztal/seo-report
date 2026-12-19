@@ -48,7 +48,6 @@ export default async function AdminHome() {
             return (
               <div className="a-card a-client" key={c.id}>
                 <Link href={`/admin/clients/${c.id}`} className="a-client-main">
-                  <span className="a-avatar">{c.name.slice(0, 1).toUpperCase()}</span>
                   <span style={{ minWidth: 0 }}>
                     <span className="a-client-name">{c.name}</span>
                     <span className="a-client-site">{c.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') || 'no website'}</span>

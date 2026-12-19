@@ -89,7 +89,7 @@ export interface UploadState {
 
 const fail = (message: string, at: number, sheet = 'File'): UploadState => ({ ok: false, errors: [{ sheet, message }], warnings: [], at });
 
-const MAX_UPLOAD = 40 * 1024 * 1024;
+const MAX_UPLOAD = 80 * 1024 * 1024;
 const PIECE = 3 * 1024 * 1024 + 1024;
 
 /** One piece of a file (files are sent in 3 MB pieces, so big Excel files with screenshots fit Vercel's request limit). */
@@ -119,9 +119,10 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     if (!client) return fail('This client no longer exists. Go back to the client list.', at);
     const buf = await store.takeUpload(uploadId);
     if (!buf || !buf.length) return fail('The file did not arrive completely. Please try again.', at);
-    if (buf.length > MAX_UPLOAD) return fail('The file is larger than 40 MB. Make the screenshots smaller and upload again.', at);
+    if (buf.length > MAX_UPLOAD) return fail('The file is larger than 80 MB. Make it smaller and upload again.', at);
     const monthField = /^\d{4}-\d{2}$/.test(opts.month) ? opts.month : undefined;
-    const isPdf = buf.subarray(0, 5).toString('latin1') === '%PDF-';
+    // PDF readers accept the %PDF header anywhere in the first 1 KB
+    const isPdf = buf.subarray(0, 1024).toString('latin1').includes('%PDF-');
     const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
 
     if (isPdf) {
@@ -192,5 +193,54 @@ export async function unpublishAction(clientId: string, month: string) {
 export async function deleteReportAction(clientId: string, month: string) {
   await requireAdmin();
   await store.deleteReport(clientId, month);
+  revalidatePath(`/admin/clients/${clientId}`);
+}
+
+// ---------------------------------------------------------------- screenshots (admin)
+const SHOT_SOURCES = ['gsc', 'ga', 'clarity', 'hidden'] as const;
+type ShotSource = (typeof SHOT_SOURCES)[number];
+
+function imageMime(b: Buffer): string | null {
+  if (b.length > 8 && b.readUInt32BE(0) === 0x89504e47) return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 6 && b.toString('latin1', 0, 4) === 'GIF8') return 'image/gif';
+  if (b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** Adds one screenshot by hand (sent in pieces with uploadChunkAction first). */
+export async function addScreenshotAction(clientId: string, uploadId: string, opts: { month: string; source: string; fileName: string }): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(uploadId) || !/^\d{4}-\d{2}$/.test(opts.month)) return { ok: false, error: 'Choose a month first.' };
+  const source = (SHOT_SOURCES as readonly string[]).includes(opts.source) && opts.source !== 'hidden' ? (opts.source as ShotSource) : null;
+  if (!source) return { ok: false, error: 'Choose Search Console, Analytics or Clarity.' };
+  const report = await store.getReport(clientId, opts.month);
+  if (!report) return { ok: false, error: 'Upload the Excel or PDF for this month first.' };
+  const buf = await store.takeUpload(uploadId);
+  if (!buf) return { ok: false, error: 'The image did not arrive completely. Please try again.' };
+  if (buf.length > 20 * 1024 * 1024) return { ok: false, error: 'The image is larger than 20 MB.' };
+  const mime = imageMime(buf);
+  if (!mime) return { ok: false, error: 'Use a PNG, JPG, GIF or WEBP image.' };
+  const existing = (await store.listAssets(clientId)).filter((a) => a.month === opts.month);
+  await store.addAsset({ clientId, month: opts.month, kind: 'upload', source, title: String(opts.fileName ?? '').replace(/\.[a-z0-9]+$/i, '').slice(0, 200) || 'Screenshot', mime, sort: 1000 + existing.length, data: buf });
+  revalidatePath(`/admin/clients/${clientId}`);
+  return { ok: true };
+}
+
+/** Moves a screenshot to another group, or hides it from the client link. */
+export async function setShotSourceAction(clientId: string, id: string, source: string) {
+  await requireAdmin();
+  if (!(SHOT_SOURCES as readonly string[]).includes(source)) return;
+  const a = await store.getAsset(id);
+  if (!a || a.clientId !== clientId || a.kind === 'pdf') return;
+  await store.updateAsset(id, { source: source as ShotSource });
+  revalidatePath(`/admin/clients/${clientId}`);
+}
+
+export async function deleteAssetAction(clientId: string, id: string) {
+  await requireAdmin();
+  const a = await store.getAsset(id);
+  if (!a || a.clientId !== clientId) return;
+  await store.deleteAsset(id);
   revalidatePath(`/admin/clients/${clientId}`);
 }

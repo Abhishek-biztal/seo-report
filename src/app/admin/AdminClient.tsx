@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFormStatus } from 'react-dom';
-import { createClientAction, finishUploadAction, publishAction, uploadChunkAction, type UploadState } from './actions';
+import { addScreenshotAction, createClientAction, deleteAssetAction, finishUploadAction, publishAction, setShotSourceAction, uploadChunkAction, type UploadState } from './actions';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (ym: string) => { const [y, m] = ym.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
@@ -69,8 +69,8 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
     if (busy) return;
     const at = Date.now();
     const bad = (message: string) => setState({ ok: false, errors: [{ sheet: 'File', message }], warnings: [], at, fileName: file.name });
-    if (!/\.(xlsx|pdf)$/i.test(file.name)) return bad('Upload an Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx).');
-    if (file.size > 40 * 1024 * 1024) return bad('The file is larger than 40 MB. Make the screenshots smaller and upload again.');
+    if (!/\.(xlsx|pdf)$/i.test(file.name) && file.type !== 'application/pdf') return bad('Upload an Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx).');
+    if (file.size > 80 * 1024 * 1024) return bad('The file is larger than 80 MB. Make it smaller and upload again.');
     setState(null);
     setBusy({ name: file.name, pct: 0, step: 'upload' });
     try {
@@ -83,14 +83,14 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
         for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
           try { res = await uploadChunkAction(clientId, uploadId, i, fd); } catch { res = null; await new Promise((r) => setTimeout(r, 800 * (attempt + 1))); }
         }
-        if (!res?.ok) throw new Error('chunk');
+        if (!res?.ok) throw new Error(`part ${i + 1} of ${total}`);
         setBusy({ name: file.name, pct: Math.round(((i + 1) / total) * 100), step: 'upload' });
       }
       setBusy({ name: file.name, pct: 100, step: 'read' });
       setState(await finishUploadAction(clientId, uploadId, { fileName: file.name, month: monthRef.current?.value ?? '', publish: !!publishRef.current?.checked }));
       router.refresh();
-    } catch {
-      bad('The upload stopped (internet connection?). Please try again.');
+    } catch (e) {
+      bad(`The upload stopped${e instanceof Error && e.message.startsWith('part') ? ` at ${e.message}` : ''} (internet connection?). Please try again.`);
     } finally {
       setBusy(null);
       if (inputRef.current) inputRef.current.value = '';
@@ -136,7 +136,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3" /></svg>
               </div>
               <div className="a-drop-title">Drop the Excel or PDF file here, or <u>click to choose</u></div>
-              <div className="a-drop-sub">Excel (.xlsx) with numbers and GSC / GA / Clarity screenshots, or a PDF report · up to 40 MB</div>
+              <div className="a-drop-sub">Excel (.xlsx) with numbers and GSC / GA / Clarity screenshots, or a PDF report · up to 80 MB</div>
               <div className="a-drop-types"><span>.xlsx</span><span>.pdf</span></div>
             </>
           )}
@@ -224,5 +224,96 @@ export function AddClientButton({ label = '+ Add client', className = 'a-btn a-b
         </form>
       </dialog>
     </>
+  );
+}
+
+
+export interface ShotRow { id: string; month: string; kind: string; source: string; title: string }
+
+/** Screenshots per month: change the group, hide, delete, or add one by hand. */
+export function ScreenshotManager({ clientId, token, months, shots }: { clientId: string; token: string; months: string[]; shots: ShotRow[] }) {
+  const router = useRouter();
+  const [picked, setMonth] = useState(months[0] ?? '');
+  const month = months.includes(picked) ? picked : (months[0] ?? '');
+  const [source, setSource] = useState('gsc');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const list = shots.filter((s) => s.month === month);
+
+  const addFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setErr('');
+    for (const [n, file] of Array.from(files).entries()) {
+      setBusy(`Adding ${n + 1} of ${files.length}…`);
+      try {
+        const uploadId = crypto.randomUUID();
+        const total = Math.max(1, Math.ceil(file.size / PIECE));
+        for (let i = 0; i < total; i++) {
+          const fd = new FormData();
+          fd.append('chunk', file.slice(i * PIECE, (i + 1) * PIECE));
+          const r = await uploadChunkAction(clientId, uploadId, i, fd);
+          if (!r.ok) throw new Error('upload');
+        }
+        const res = await addScreenshotAction(clientId, uploadId, { month, source, fileName: file.name });
+        if (!res.ok) { setErr(`${file.name}: ${res.error}`); break; }
+      } catch { setErr(`${file.name}: the upload stopped. Please try again.`); break; }
+    }
+    setBusy('');
+    if (fileRef.current) fileRef.current.value = '';
+    router.refresh();
+  };
+
+  if (!months.length) return <p className="a-hint">Upload a month first. Screenshots from the Excel file show up here.</p>;
+  return (
+    <div className="a-stack">
+      <div className="a-upload-opts">
+        <label className="a-inline-field">
+          <span>Month</span>
+          <select className="a-select" value={month} onChange={(e) => setMonth(e.target.value)}>
+            {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          </select>
+        </label>
+        <span className="a-hint">{list.filter((s) => ['gsc', 'ga', 'clarity'].includes(s.source)).length} shown on the client link</span>
+      </div>
+      {list.length === 0 ? <p className="a-hint">No screenshots for this month yet.</p> : (
+        <div className="a-shots">
+          {list.map((s) => (
+            <div key={s.id} className={`a-shot${['gsc', 'ga', 'clarity'].includes(s.source) ? '' : ' is-off'}`}>
+              <a href={`/r/${token}/file/${s.id}`} target="_blank" rel="noopener noreferrer" title="Open full size">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/r/${token}/file/${s.id}`} alt={s.title} loading="lazy" />
+              </a>
+              <div className="a-shot-meta">
+                <span className="a-shot-title" title={s.title}>{s.title}</span>
+                <select className="a-select a-select-sm" value={s.source} aria-label="Group"
+                  onChange={async (e) => { setBusy('Saving…'); await setShotSourceAction(clientId, s.id, e.target.value); setBusy(''); router.refresh(); }}>
+                  {s.source === 'other' && <option value="other">Not shown (choose)</option>}
+                  <option value="gsc">Search Console</option>
+                  <option value="ga">Analytics</option>
+                  <option value="clarity">Clarity</option>
+                  <option value="hidden">Hide</option>
+                </select>
+                <button type="button" className="a-btn a-btn-sm a-btn-quiet" onClick={async () => {
+                  if (!window.confirm('Delete this screenshot?')) return;
+                  setBusy('Deleting…'); await deleteAssetAction(clientId, s.id); setBusy(''); router.refresh();
+                }}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="a-shot-add">
+        <span>Add screenshots by hand:</span>
+        <select className="a-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Group for new screenshots">
+          <option value="gsc">Search Console</option>
+          <option value="ga">Analytics</option>
+          <option value="clarity">Clarity</option>
+        </select>
+        <button type="button" className="a-btn a-btn-sm a-btn-primary" disabled={!!busy} onClick={() => fileRef.current?.click()}>{busy || '+ Choose images'}</button>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => addFiles(e.currentTarget.files)} />
+      </div>
+      {err && <div className="a-alert a-alert-bad"><div className="a-alert-icon">!</div><div>{err}</div></div>}
+    </div>
   );
 }

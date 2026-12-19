@@ -23,7 +23,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className="a-login">
       <div className="a-login-card">
-        <span className="a-logo a-logo-lg">{AGENCY.slice(0, 1).toUpperCase()}</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/biztal-logo.png" alt={AGENCY} className="a-login-logo" width={150} height={67} />
         <h1>SEO reports</h1>
         <p>Team login. Clients don’t need this — they open their own link.</p>
         <form action={login} className="a-stack" style={{ marginTop: 18 }}>

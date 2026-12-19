@@ -15,8 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <header className="a-top">
           <div className="a-top-inner">
             <Link href="/admin" className="a-brand">
-              <span className="a-logo">{AGENCY.slice(0, 1).toUpperCase()}</span>
-              <span><b>{AGENCY}</b> <span className="a-brand-sub">SEO reports</span></span>
+              <b className="a-brand-name">{AGENCY}</b>
             </Link>
             <nav className="a-top-nav">
               <Link href="/admin">Clients</Link>

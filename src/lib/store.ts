@@ -26,8 +26,9 @@ export interface StoredReport {
   data: MonthlyReport;
 }
 
-export type AssetKind = 'image' | 'pdf';
-export type AssetSource = 'gsc' | 'ga' | 'clarity' | 'other' | 'pdf';
+/** image: taken from the Excel file (replaced on every Excel upload) · upload: added by hand in the admin · pdf */
+export type AssetKind = 'image' | 'upload' | 'pdf';
+export type AssetSource = 'gsc' | 'ga' | 'clarity' | 'other' | 'hidden' | 'pdf';
 export interface AssetMeta {
   id: string;
   clientId: string;
@@ -71,6 +72,9 @@ interface Backend {
   /** replaces every asset of this kind for the month */
   replaceAssets(clientId: string, month: string, kind: AssetKind, assets: NewAsset[]): Promise<void>;
   deleteAssets(clientId: string, month: string): Promise<void>;
+  addAsset(a: NewAsset): Promise<void>;
+  updateAsset(id: string, patch: { source?: AssetSource; title?: string }): Promise<void>;
+  deleteAsset(id: string): Promise<void>;
   putChunk(uploadId: string, idx: number, data: Buffer): Promise<void>;
   /** joins the chunks of an upload and removes them */
   takeUpload(uploadId: string): Promise<Buffer | null>;
@@ -208,15 +212,22 @@ class MysqlBackend implements Backend {
   }
   async replaceAssets(clientId: string, month: string, kind: AssetKind, assets: NewAsset[]) {
     await this.exec('DELETE FROM report_assets WHERE client_id = ? AND month = ? AND kind = ?', [clientId, month, kind]);
-    for (const a of assets) {
-      const id = randomUUID();
-      await this.exec('INSERT INTO report_assets (id, client_id, month, kind, source, title, mime, size, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [id, clientId, month, a.kind, a.source, a.title.slice(0, 200), a.mime, a.data.length, a.sort]);
-      let i = 0;
-      for (const part of split(a.data)) await this.pool.query('INSERT INTO asset_chunks (asset_id, idx, data) VALUES (?, ?, ?)', [id, i++, part]);
-    }
+    for (const a of assets) await this.insertOne(a);
   }
   async deleteAssets(clientId: string, month: string) { await this.exec('DELETE FROM report_assets WHERE client_id = ? AND month = ?', [clientId, month]); }
+  private async insertOne(a: NewAsset) {
+    const id = randomUUID();
+    await this.exec('INSERT INTO report_assets (id, client_id, month, kind, source, title, mime, size, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, a.clientId, a.month, a.kind, a.source, a.title.slice(0, 200), a.mime, a.data.length, a.sort]);
+    let i = 0;
+    for (const part of split(a.data)) await this.pool.query('INSERT INTO asset_chunks (asset_id, idx, data) VALUES (?, ?, ?)', [id, i++, part]);
+  }
+  async addAsset(a: NewAsset) { await this.insertOne(a); }
+  async updateAsset(id: string, p: { source?: AssetSource; title?: string }) {
+    if (p.source) await this.exec('UPDATE report_assets SET source = ? WHERE id = ?', [p.source, id]);
+    if (p.title != null) await this.exec('UPDATE report_assets SET title = ? WHERE id = ?', [p.title.slice(0, 200), id]);
+  }
+  async deleteAsset(id: string) { await this.exec('DELETE FROM report_assets WHERE id = ?', [id]); }
   async putChunk(uploadId: string, idx: number, data: Buffer) {
     if (idx === 0) await this.exec('DELETE FROM upload_chunks WHERE created_at < (CURRENT_TIMESTAMP - INTERVAL 1 DAY)');
     await this.ensureSchema();
@@ -313,6 +324,21 @@ class LocalBackend implements Backend {
     for (const a of (db.assets ?? []).filter((x) => x.clientId === clientId && x.month === month)) rmSync(join(this.dir('assets'), a.id), { force: true });
     db.assets = (db.assets ?? []).filter((x) => !(x.clientId === clientId && x.month === month)); this.write(db);
   }
+  async addAsset({ data, ...a }: NewAsset) {
+    const db = this.read();
+    const id = randomUUID();
+    writeFileSync(join(this.dir('assets'), id), data);
+    db.assets = [...(db.assets ?? []), { ...a, id, size: data.length }]; this.write(db);
+  }
+  async updateAsset(id: string, p: { source?: AssetSource; title?: string }) {
+    const db = this.read();
+    db.assets = (db.assets ?? []).map((a) => (a.id === id ? { ...a, ...(p.source ? { source: p.source } : {}), ...(p.title != null ? { title: p.title.slice(0, 200) } : {}) } : a));
+    this.write(db);
+  }
+  async deleteAsset(id: string) {
+    const db = this.read(); db.assets = (db.assets ?? []).filter((a) => a.id !== id); this.write(db);
+    rmSync(join(this.dir('assets'), id), { force: true });
+  }
   async putChunk(uploadId: string, idx: number, data: Buffer) { writeFileSync(join(this.dir('uploads'), `${uploadId}.${idx}`), data); }
   async takeUpload(uploadId: string) {
     const d = this.dir('uploads');
@@ -394,6 +420,10 @@ export const deleteReport = (clientId: string, month: string) => db().deleteRepo
 
 export const listAssets = (clientId: string) => db().listAssets(clientId);
 export const replaceAssets = (clientId: string, month: string, kind: AssetKind, assets: NewAsset[]) => db().replaceAssets(clientId, month, kind, assets);
+export const getAsset = (id: string) => db().getAsset(id);
+export const addAsset = (a: NewAsset) => db().addAsset(a);
+export const updateAsset = (id: string, patch: { source?: AssetSource; title?: string }) => db().updateAsset(id, patch);
+export const deleteAsset = (id: string) => db().deleteAsset(id);
 export const putUploadChunk = (uploadId: string, idx: number, data: Buffer) => db().putChunk(uploadId, idx, data);
 export const takeUpload = (uploadId: string) => db().takeUpload(uploadId);
 

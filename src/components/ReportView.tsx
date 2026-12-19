@@ -5,7 +5,7 @@ import {
   lowCtr, monthLabel, positionBuckets, striking, summaryChanges, trackedBands, trackedStats, trackedWithChange, type Change,
 } from '@/lib/analytics';
 import { Bars, Card, type Segment } from '@/components/ui';
-import { BacklinkTable, DashboardShell, KeywordTable, TrackedTable, TrendChart, type TabDef } from '@/components/interactive';
+import { BacklinkTable, DashboardShell, KeywordTable, ShotGallery, TrackedTable, TrendChart, type TabDef } from '@/components/interactive';
 import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
 import { AGENCY } from '@/lib/agency';
 import type { AssetMeta } from '@/lib/store';
@@ -15,7 +15,6 @@ const SHOT_GROUPS: { id: AssetMeta['source']; label: string; note: string }[] = 
   { id: 'gsc', label: 'Google Search Console', note: 'Google search' },
   { id: 'ga', label: 'Google Analytics', note: 'Website visitors' },
   { id: 'clarity', label: 'Microsoft Clarity', note: 'What visitors do on the site' },
-  { id: 'other', label: 'More screenshots', note: '' },
 ];
 
 const PLAIN: Record<string, { label: string; help: string }> = {
@@ -219,7 +218,21 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
   const page1Clicks = buckets.slice(0, 2).reduce((a, b) => a + b.clicks, 0);
   const page1ClickShare = ks.clicks ? Math.round((page1Clicks / ks.clicks) * 100) : 0;
   const leadTop = [...r.leads].filter((l) => isEnquiry(l) && l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))[0];
-  const histFirst = hist[0], histLast = hist[hist.length - 1];
+  // month-by-month line: the first report's "before" numbers give one more point, so even one report has a line
+  const first = months[0];
+  const prevPoint = first && ['impressions', 'clicks', 'ai_impressions', 'active_users', 'avg_position'].some((k) => first.summary[k]?.previous != null)
+    ? { month: 'before', label: `Before ${monthLabel(first.info.reportMonth, true).split(' ')[0]}`, days: first.info.periodDays,
+        impressions: first.summary.impressions?.previous ?? null, clicks: first.summary.clicks?.previous ?? null, ai_impressions: first.summary.ai_impressions?.previous ?? null,
+        active_users: first.summary.active_users?.previous ?? null, avg_position: first.summary.avg_position?.previous ?? null, enquiries: null, backlinks: null, page1: null }
+    : null;
+  const trend = prevPoint ? [prevPoint, ...hist] : hist;
+  const histFirst = trend[0], histLast = trend[trend.length - 1];
+  // where Google showed the site, and where the visits came from
+  const reach = [
+    { label: 'Google search', seen: r.summary.impressions?.current, visits: r.summary.clicks?.current, color: 'var(--blue)' },
+    { label: 'AI answers', seen: r.summary.ai_impressions?.current, visits: r.summary.ai_clicks?.current, color: '#f47230' },
+    { label: 'Google Images', seen: r.summary.image_impressions?.current, visits: r.summary.image_clicks?.current, color: '#00b894' },
+  ].filter((x) => x.seen != null || x.visits != null);
 
   // ---- the opening story ----
   const posC = ch('avg_position'), aiC = ch('ai_impressions');
@@ -410,11 +423,25 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
           </div>
         )}
       </div>
-      {hist.length > 1 && (
+      {reach.length > 1 && (
+        <div className="grid-2b">
+          <div className="card">
+            <div className="ch"><b>Where Google showed you</b><span>times seen</span></div>
+            <Bars items={reach.filter((x) => x.seen != null).map((x) => ({ label: x.label, value: x.seen!, text: fmtCount(x.seen!), color: x.color }))} />
+            {reach.some((x) => x.label === 'AI answers') && <Take>AI answers are counted inside Google search too.</Take>}
+          </div>
+          <div className="card">
+            <div className="ch"><b>Where the visits came from</b><span>clicks</span></div>
+            <Bars items={reach.filter((x) => x.visits != null).map((x) => ({ label: x.label, value: x.visits!, text: fmtInt(x.visits!), color: x.color }))} />
+            {r.summary.ctr?.current != null && <Take>Out of 100 people who saw you, <b>{(r.summary.ctr.current).toFixed(1)}</b> clicked.</Take>}
+          </div>
+        </div>
+      )}
+      {trend.length > 1 && (
         <div className="card">
-          <div className="ch"><b>Month by month</b><span>{hist.length} reports</span></div>
+          <div className="ch"><b>Month by month</b><span>{hist.length} report{hist.length === 1 ? '' : 's'}{prevPoint ? ' + period before' : ''}</span></div>
           {periodMismatch && <p className="muted small" style={{ margin: '0 0 8px' }}>Reports cover different numbers of days ({hist.map((h) => `${h.label}: ${h.days ?? '?'}`).join(', ')}).</p>}
-          <TrendChart data={hist} />
+          <TrendChart data={trend} />
           {histFirst.impressions != null && histLast.impressions != null && <Take>Seen on Google: <b>{fmtCount(histFirst.impressions)}</b> ({histFirst.label}) → <b>{fmtCount(histLast.impressions)}</b> ({histLast.label})</Take>}
         </div>
       )}
@@ -564,32 +591,12 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
 
   // SCREENSHOTS (GSC, GA, Clarity) from the Excel file
   const monthAssets = assets.filter((x) => x.month === r.info.reportMonth);
-  const shots = monthAssets.filter((x) => x.kind === 'image');
+  const shots = monthAssets.filter((x) => x.kind === 'image' || x.kind === 'upload');
   const pdf = monthAssets.find((x) => x.kind === 'pdf');
   const fileUrl = (id: string) => `${fileBase}/${id}`;
-  if (shots.length) {
-    const groups = SHOT_GROUPS.map((g) => ({ ...g, items: shots.filter((x) => x.source === g.id) })).filter((g) => g.items.length);
-    tabs.push({ id: 'screens', label: 'GSC, GA & Clarity', short: 'Screens', icon: '▣', content: (
-      <div className="stack">
-        <div className="shot-jump">
-          {groups.map((g) => <a key={g.id} href={`#shots-${g.id}`}><i className={`src-dot src-${g.id}`} />{g.label}<b>{g.items.length}</b></a>)}
-        </div>
-        {groups.map((g) => (
-          <section key={g.id} id={`shots-${g.id}`} className="shot-group">
-            <div className="shot-head"><i className={`src-dot src-${g.id}`} /><b>{g.label}</b><span>{g.note}</span></div>
-            <div className="shots">
-              {g.items.map((x, i) => (
-                <a key={x.id} className="card shot" href={fileUrl(x.id)} target="_blank" rel="noopener noreferrer" title="Open full size">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={fileUrl(x.id)} alt={`${g.label} screenshot ${i + 1}`} loading="lazy" decoding="async" />
-                  <span className="shot-cap">{x.title}{g.items.length > 1 ? ` · ${i + 1}` : ''}<em>Open ↗</em></span>
-                </a>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    ) });
+  const shown = SHOT_GROUPS.map((g) => ({ id: g.id, label: g.label, note: g.note, items: shots.filter((x) => x.source === g.id).map((x) => ({ id: x.id, url: fileUrl(x.id), title: x.title })) }));
+  if (shown.some((g) => g.items.length)) {
+    tabs.push({ id: 'screens', label: 'GSC, GA & Clarity', short: 'Screens', icon: '▣', content: <ShotGallery groups={shown} /> });
   }
   // PDF report
   if (pdf) {

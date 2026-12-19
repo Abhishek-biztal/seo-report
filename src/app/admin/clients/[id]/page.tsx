@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getClient, listReportMeta } from '@/lib/store';
+import { getClient, listAssets, listReportMeta } from '@/lib/store';
 import { monthLabel } from '@/lib/analytics';
 import {
   deleteClientAction, deleteReportAction, publishAction, rotateTokenAction, siteUrl, unpublishAction, updateClientAction,
 } from '../../actions';
-import { ActionButton, CopyLink, UploadForm } from '../../AdminClient';
+import { ActionButton, CopyLink, ScreenshotManager, UploadForm } from '../../AdminClient';
 
+export const maxDuration = 120;
 export const dynamic = 'force-dynamic';
 
 export default async function ClientAdmin({ params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +15,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
   const client = await getClient(id);
   if (!client) notFound();
   const reports = (await listReportMeta(id)).reverse();
+  const shots = (await listAssets(id)).filter((a) => a.kind !== 'pdf').map((a) => ({ id: a.id, month: a.month, kind: a.kind, source: a.source, title: a.title }));
   const shareUrl = `${await siteUrl()}/r/${client.shareToken}`;
   const published = reports.filter((r) => r.status === 'published');
   const site = client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
@@ -23,7 +25,6 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
       <Link href="/admin" className="a-back">← All clients</Link>
       <div className="a-pagehead">
         <div className="a-row" style={{ gap: 14 }}>
-          <span className="a-avatar a-avatar-lg">{client.name.slice(0, 1).toUpperCase()}</span>
           <div>
             <h1>{client.name}</h1>
             <p>{site ? <a href={client.website} target="_blank" rel="noopener noreferrer">{site}</a> : 'No website set'}
@@ -43,7 +44,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
               <div className="a-step">1</div>
               <div>
                 <h2>Upload this month’s report</h2>
-                <p>Upload the Excel. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
+                <p>Upload the Excel (numbers + GSC / GA / Clarity screenshots) or a PDF. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
               </div>
             </div>
             <UploadForm clientId={id} shareUrl={shareUrl} />
@@ -82,6 +83,17 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="a-card">
+            <div className="a-card-head">
+              <div className="a-step">3</div>
+              <div>
+                <h2>Screenshots</h2>
+                <p>Screenshots from the Excel file go into Search Console, Analytics or Clarity. Fix a wrong group here, hide one, or add more.</p>
+              </div>
+            </div>
+            <ScreenshotManager clientId={id} token={client.shareToken} months={reports.map((r) => r.month)} shots={shots} />
           </section>
         </div>
 

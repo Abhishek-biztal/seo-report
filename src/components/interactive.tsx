@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { BacklinkRow, KeywordRow } from '@/lib/types';
@@ -214,12 +214,15 @@ const SERIES: { key: string; label: string; lowerIsBetter?: boolean }[] = [
 ];
 
 export function TrendChart({ data }: { data: Point[] }) {
-  const [key, setKey] = useState('clicks');
+  // only metrics with at least two points make a line
+  const series = SERIES.filter((x) => data.filter((d) => d[x.key] != null).length >= 2);
+  const [picked, setKey] = useState('clicks');
+  const key = series.some((x) => x.key === picked) ? picked : (series[0]?.key ?? 'clicks');
   const s = SERIES.find((x) => x.key === key)!;
   return (
     <div>
       <div className="seg" role="tablist" aria-label="Metric">
-        {SERIES.map((x) => (
+        {series.map((x) => (
           <button key={x.key} className={x.key === key ? 'on' : ''} onClick={() => setKey(x.key)} role="tab" aria-selected={x.key === key}>{x.label}</button>
         ))}
       </div>
@@ -242,7 +245,7 @@ export function TrendChart({ data }: { data: Point[] }) {
               );
             }} />
             <Line type="linear" isAnimationActive={false} dataKey={key} stroke="#257de0" strokeWidth={2.5} dot={{ r: 5, fill: '#257de0' }} activeDot={{ r: 7 }} connectNulls
-              label={{ position: 'top', fontSize: 12, fill: '#14161a', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
+              label={{ position: 'top', offset: 12, fontSize: 12, fill: '#14161a', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -379,6 +382,96 @@ export function BacklinkTable({ rows }: { rows: BacklinkRow[] }) {
         </table>
       </div>
       {filtered.length > limit && <button className="btn more" onClick={() => setLimit((l) => l + PAGE * 4)}>Show more ({nf.format(filtered.length - limit)} left)</button>}
+    </div>
+  );
+}
+
+// ---------------- screenshots with a zoomable viewer ----------------
+export interface ShotGroup { id: string; label: string; note: string; items: { id: string; url: string; title: string }[] }
+
+export function ShotGallery({ groups }: { groups: ShotGroup[] }) {
+  const flat = useMemo(() => groups.flatMap((g) => g.items.map((it, i) => ({ ...it, group: g.label, gid: g.id, n: i + 1, of: g.items.length }))), [groups]);
+  const [at, setAt] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const touch = useRef<number | null>(null);
+  const cur = at != null ? flat[at] : null;
+
+  const go = useCallback((d: number) => { setAt((i) => (i == null ? i : Math.min(flat.length - 1, Math.max(0, i + d)))); setZoom(1); }, [flat.length]);
+  const close = useCallback(() => { setAt(null); setZoom(1); }, []);
+
+  useEffect(() => {
+    if (at == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
+      else if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(4, z + 0.5));
+      else if (e.key === '-') setZoom((z) => Math.max(1, z - 0.5));
+    };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [at, go, close]);
+
+  const jump = (id: string) => document.getElementById(`shots-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let k = -1;
+  return (
+    <div className="stack">
+      <div className="shot-jump">
+        {groups.map((g) => (
+          <button type="button" key={g.id} onClick={() => jump(g.id)}><i className={`src-dot src-${g.id}`} />{g.label}<b>{g.items.length}</b></button>
+        ))}
+      </div>
+      {groups.map((g) => (
+        <section key={g.id} id={`shots-${g.id}`} className="shot-group">
+          <div className="shot-head"><i className={`src-dot src-${g.id}`} /><b>{g.label}</b><span>{g.note}</span></div>
+          {g.items.length === 0 ? (
+            <div className="card shot-empty">No {g.label} screenshot this month.</div>
+          ) : (
+            <div className="shots">
+              {g.items.map((it) => {
+                k++;
+                const idx = k;
+                return (
+                  <button type="button" key={it.id} className="card shot" onClick={() => setAt(idx)} title="Click to zoom">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={it.url} alt={`${g.label}: ${it.title}`} loading="lazy" decoding="async" />
+                    <span className="shot-cap"><span>{it.title}</span><em>🔍 Zoom</em></span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ))}
+
+      {cur && at != null && (
+        <div className="lb" role="dialog" aria-modal="true" aria-label={`${cur.group} screenshot`}
+          onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+          <div className="lb-top">
+            <div className="lb-t"><i className={`src-dot src-${cur.gid}`} /><b>{cur.group}</b><span>{[cur.title !== cur.group ? cur.title : '', cur.of > 1 ? `${cur.n} of ${cur.of}` : ''].filter(Boolean).join(' · ')}</span></div>
+            <div className="lb-acts">
+              <button type="button" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} disabled={zoom <= 1} aria-label="Zoom out">−</button>
+              <span className="lb-z">{Math.round(zoom * 100)}%</span>
+              <button type="button" onClick={() => setZoom((z) => Math.min(4, z + 0.5))} disabled={zoom >= 4} aria-label="Zoom in">+</button>
+              <a href={cur.url} target="_blank" rel="noopener noreferrer" aria-label="Open original">↗</a>
+              <button type="button" onClick={close} aria-label="Close">×</button>
+            </div>
+          </div>
+          <div className={`lb-stage${zoom > 1 ? ' zoomed' : ''}`}
+            onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+            onTouchStart={(e) => { touch.current = zoom === 1 ? e.touches[0].clientX : null; }}
+            onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); touch.current = null; }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img key={cur.id} src={cur.url} alt={`${cur.group}: ${cur.title}`} style={zoom > 1 ? { width: `${zoom * 100}%`, maxWidth: 'none', maxHeight: 'none' } : undefined}
+              onClick={() => setZoom((z) => (z > 1 ? 1 : 2))} />
+          </div>
+          <button type="button" className="lb-nav prev" onClick={() => go(-1)} disabled={at === 0} aria-label="Previous screenshot">‹</button>
+          <button type="button" className="lb-nav next" onClick={() => go(1)} disabled={at === flat.length - 1} aria-label="Next screenshot">›</button>
+          <div className="lb-count">{at + 1} / {flat.length}</div>
+        </div>
+      )}
     </div>
   );
 }
