@@ -47,7 +47,7 @@ export interface ChangeItem { label: string; pct: number; good: boolean | null; 
 export function ChangeChart({ items }: { items: ChangeItem[] }) {
   const [ref, W0] = useWidth<HTMLDivElement>();
   const { box, show, hide, el } = useTip();
-  const W = Math.max(300, W0);
+  const W = Math.max(300, W0 || 720);
   const rows = [...items].sort((a, b) => (b.good ? 1 : -1) * Math.abs(b.pct) - (a.good ? 1 : -1) * Math.abs(a.pct));
   const bh = 22, gap = 8, H = rows.length * (bh + gap);
   const lw = Math.min(190, W * 0.4);
@@ -56,7 +56,7 @@ export function ChangeChart({ items }: { items: ChangeItem[] }) {
   const scale = ((W - lw) / 2 - 92) / ext;
   return (
     <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
-      {W0 > 0 && (
+      {(
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Change for each number versus the previous period">
           <line x1={x0} x2={x0} y1={0} y2={H} className="c-ref" />
           {rows.map((r, i) => {
@@ -88,7 +88,7 @@ export interface PairItem { label: string; previous: number; current: number }
 export function PrevNowChart({ items, prevLabel, curLabel }: { items: PairItem[]; prevLabel: string; curLabel: string }) {
   const [ref, W0] = useWidth<HTMLDivElement>();
   const { box, show, hide, el } = useTip();
-  const W = Math.max(280, W0), H = 230, mt = 22, mb = 28;
+  const W = Math.max(280, W0 || 720), H = 230, mt = 22, mb = 28;
   const max = Math.max(1, ...items.flatMap((r) => [r.previous, r.current]));
   const y = (v: number) => H - mb - Math.sqrt(v / max) * (H - mb - mt);
   const band = W / items.length;
@@ -100,7 +100,7 @@ export function PrevNowChart({ items, prevLabel, curLabel }: { items: PairItem[]
         <span><i style={{ background: 'var(--series-1)' }} />{curLabel}</span>
       </div>
       <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
-        {W0 > 0 && (
+        {(
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label={`${prevLabel} and ${curLabel} side by side`}>
             <line x1={0} x2={W} y1={H - mb} y2={H - mb} className="c-axis" />
             {items.map((r, i) => {
@@ -132,7 +132,7 @@ export function PrevNowChart({ items, prevLabel, curLabel }: { items: PairItem[]
 export function ScatterChart({ rows }: { rows: KeywordRow[] }) {
   const [ref, W0] = useWidth<HTMLDivElement>();
   const { box, show, hide, el } = useTip();
-  const W = Math.max(300, W0), H = 330, m = { t: 26, r: 14, b: 38, l: 48 };
+  const W = Math.max(300, W0 || 720), H = 330, m = { t: 26, r: 14, b: 38, l: 48 };
   const data = rows.filter((r) => r.impressions > 0 && r.position > 0);
   const xMax = Math.min(60, Math.max(20, ...data.map((r) => r.position)));
   const yMinRaw = Math.max(1, Math.min(...data.map((r) => r.impressions)));
@@ -153,7 +153,7 @@ export function ScatterChart({ rows }: { rows: KeywordRow[] }) {
         <span><i style={{ background: 'var(--band)' }} />Positions 8–20: almost on page 1</span>
       </div>
       <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
-        {W0 > 0 && (
+        {(
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMin meet" role="img" aria-label="Each search term by Google position and times seen">
             <rect x={x(8)} y={m.t} width={x(20) - x(8)} height={H - m.t - m.b} className="c-band" />
             <text x={(x(8) + x(20)) / 2} y={m.t + 14} textAnchor="middle" className="c-tick">8–20</text>

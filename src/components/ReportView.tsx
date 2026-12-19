@@ -4,19 +4,18 @@ import {
   backlinkStats, enquiries, isEnquiry, fmtCount, fmtDate, fmtInt, fmtPct, fmtUnit, history, keywordMovers, keywordStats,
   lowCtr, monthLabel, positionBuckets, striking, summaryChanges, trackedBands, trackedStats, trackedWithChange, type Change,
 } from '@/lib/analytics';
-import { Bars, Card, SegmentBar, type Segment } from '@/components/ui';
-import { BacklinkTable, KeywordTable, MonthPicker, PresentButton, PrintButton, StickyNav, TrackedTable, TrendChart } from '@/components/interactive';
+import { Bars, Card, type Segment } from '@/components/ui';
+import { BacklinkTable, DashboardShell, KeywordTable, TrackedTable, TrendChart, type TabDef } from '@/components/interactive';
 import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
 import { AGENCY } from '@/lib/agency';
-
 
 /** Plain-language names and one-line explanations, so a client needs no SEO vocabulary. */
 const PLAIN: Record<string, { label: string; help: string }> = {
   impressions: { label: 'Seen on Google', help: 'Times your website appeared in Google search results.' },
   clicks: { label: 'Visits from Google', help: 'Times someone clicked from Google to your website.' },
   ctr: { label: 'Click rate', help: 'Out of every 100 people who saw you on Google, how many clicked.' },
-  avg_position: { label: 'Average Google position', help: '1 is the top of page 1. A lower number is better.' },
-  ai_impressions: { label: 'Seen in Google AI answers', help: 'Times your site was shown inside Google’s AI Overview answers.' },
+  avg_position: { label: 'Avg. Google position', help: '1 is the top of page 1. A lower number is better.' },
+  ai_impressions: { label: 'Seen in AI answers', help: 'Times your site was shown inside Google’s AI Overview answers.' },
   ai_clicks: { label: 'Visits from AI answers', help: 'Clicks to your site from Google’s AI Overview answers.' },
   image_impressions: { label: 'Seen in image search', help: 'Times your images appeared in Google Images.' },
   image_clicks: { label: 'Visits from image search', help: 'Clicks from Google Images to your site.' },
@@ -30,46 +29,44 @@ const SHORT: Record<string, string> = { impressions: 'Seen on Google', ai_impres
 
 const NEGATIVE = /decreas|declin|dropp|dipp|slipp|\bfell\b|lower than|went down|\bdown\b|loss|reduc|fewer|weak/i;
 
-function changeText(c: Change, unit: string): { text: string; good: boolean | null } | null {
+type TrendT = { text: string; good: boolean | null } | null;
+
+function changeText(c: Change, unit: string): TrendT {
   if (c.abs == null || c.previous == null) return null;
   if (c.abs === 0) return { text: 'no change', good: null };
-  if (unit === 'position') return { text: `${c.abs < 0 ? 'up' : 'down'} ${Math.abs(c.abs).toFixed(1)} places`, good: c.good };
+  if (unit === 'position') return { text: `${c.abs < 0 ? 'up' : 'down'} ${Math.abs(c.abs).toFixed(1)}`, good: c.good };
   if (unit === 'percent') return { text: `${c.abs > 0 ? '+' : '−'}${+Math.abs(c.abs).toFixed(2)} pts`, good: c.good };
   if (c.pct == null) return null;
   return { text: fmtPct(c.pct), good: c.good };
 }
 
-function Trend({ t }: { t: { text: string; good: boolean | null } | null }) {
-  if (!t) return null;
+function Chip({ t, fallback }: { t: TrendT; fallback?: string }) {
+  if (!t) return fallback ? <span className="chip flat">{fallback}</span> : null;
   const cls = t.good == null ? 'flat' : t.good ? 'good' : 'bad';
-  return <span className={`chip ${cls}`}>{t.good == null ? '' : t.good ? '▲' : '▼'} {t.text}</span>;
+  return <span className={`chip ${cls}`}>{t.good == null ? '' : t.good ? '▲ ' : '▼ '}{t.text}</span>;
 }
 
-function Stat({ label, value, help, trend, prev, big = false }: { label: string; value: string; help?: string; trend?: { text: string; good: boolean | null } | null; prev?: string | null; big?: boolean }) {
+/** Number tile: label with an ⓘ for the explanation, the number, the change, and before/now mini bars. */
+function Tile({ label, value, help, trend, prev, pair, fallback }: { label: string; value: string; help?: string; trend?: TrendT; prev?: string | null; pair?: [number | null, number | null]; fallback?: string }) {
+  const max = pair ? Math.max(pair[0] ?? 0, pair[1] ?? 0) : 0;
+  const h = (v: number | null) => (max && v ? Math.max(3, Math.round((v / max) * 26)) : 0);
   return (
-    <div className={`card stat${big ? ' stat-big' : ''}`}>
-      <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
-      {(trend || prev) && (
-        <div className="stat-foot"><Trend t={trend ?? null} />{prev && <span>was {prev}</span>}</div>
-      )}
-      {help && <div className="stat-help">{help}</div>}
+    <div className="card tile">
+      <div className="tile-l"><span>{label}</span>{help && <span className="info" tabIndex={0} title={help} aria-label={help}>i<em role="tooltip">{help}</em></span>}</div>
+      <div className="tile-v">{value}</div>
+      <div className="tile-f">
+        <span className="tile-ch"><Chip t={trend ?? null} fallback={fallback} />{prev && <span className="was">was {prev}</span>}</span>
+        {pair && max > 0 && (
+          <span className="pair" title={`Before ${pair[0] ?? '—'} · Now ${pair[1] ?? '—'}`} aria-hidden><i style={{ height: h(pair[0]) }} /><i style={{ height: h(pair[1]) }} /></span>
+        )}
+      </div>
     </div>
   );
 }
 
-function SectionHead({ title, lead, icon }: { title: string; lead: string; icon: string }) {
-  return (
-    <div className="section-head">
-      <h2><span className="sec-icon" aria-hidden>{icon}</span>{title}</h2>
-      <p>{lead}</p>
-    </div>
-  );
-}
-
-/** One plain sentence under a chart that says what it shows, for clients and for presenting. */
-function Insight({ children }: { children: React.ReactNode }) {
-  return <p className="insight"><span className="insight-tag">What this means</span>{children}</p>;
+/** One short takeaway line under a chart. */
+function Take({ children }: { children: React.ReactNode }) {
+  return <p className="take">{children}</p>;
 }
 
 function More({ label, children }: { label: string; children: React.ReactNode }) {
@@ -78,6 +75,41 @@ function More({ label, children }: { label: string; children: React.ReactNode })
       <summary>{label}</summary>
       <div style={{ marginTop: 14 }}>{children}</div>
     </details>
+  );
+}
+
+/** Part-of-whole ring with the total in the middle and an exact legend. */
+function Donut({ segments, center, centerSub, unit }: { segments: Segment[]; center: string; centerSub?: string; unit: string }) {
+  const parts = segments.filter((x) => x.value > 0);
+  const total = parts.reduce((a, x) => a + x.value, 0);
+  if (!total) return <p className="muted small">No data this month.</p>;
+  const gap = parts.length > 1 ? 0.8 : 0;
+  let off = 0;
+  const pctText = (v: number) => { const p = (v / total) * 100; return p >= 10 ? `${Math.round(p)}%` : `${p.toFixed(1).replace(/\.0$/, '')}%`; };
+  return (
+    <div className="donut">
+      <svg viewBox="0 0 42 42" role="img" aria-label={parts.map((x) => `${x.label}: ${x.value} ${unit}`).join(', ')}>
+        <g transform="rotate(-90 21 21)" fill="none" strokeWidth="7">
+          {parts.map((x) => {
+            const len = (x.value / total) * 100;
+            const el = (
+              <circle key={x.label} r="15.9155" cx="21" cy="21" stroke={x.color} strokeDasharray={`${Math.max(0.4, len - gap)} ${100 - Math.max(0.4, len - gap)}`} strokeDashoffset={-off}>
+                <title>{`${x.label}: ${x.value.toLocaleString('en-IN')} ${unit} (${pctText(x.value)})`}</title>
+              </circle>
+            );
+            off += len;
+            return el;
+          })}
+        </g>
+        <text x="21" y={centerSub ? 21 : 23} textAnchor="middle" className="donut-c">{center}</text>
+        {centerSub && <text x="21" y="26.6" textAnchor="middle" className="donut-s">{centerSub}</text>}
+      </svg>
+      <ul className="legend">
+        {parts.map((x) => (
+          <li key={x.label}><i style={{ background: x.color }} /><span className="lg-l">{x.label}</span><b>{x.value.toLocaleString('en-IN')}</b><span className="lg-p">{pctText(x.value)}</span></li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -93,11 +125,12 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
   const ch = (k: string) => changes.find((c) => c.key === k)!;
   const unit = (k: string) => SUMMARY_METRICS.find((x) => x.key === k)!.unit;
   const cur = (k: string) => r.summary[k]?.current != null;
-  const stat = (k: string, big = false) => {
+  const stat = (k: string) => {
     const c = ch(k);
     if (c.current == null) return null;
     const u = unit(k);
-    return <Stat key={k} big={big} label={PLAIN[k]?.label ?? c.label} help={PLAIN[k]?.help} value={fmtUnit(c.current, u)} trend={changeText(c, u)} prev={c.previous != null ? fmtUnit(c.previous, u) : null} />;
+    return <Tile key={k} label={PLAIN[k]?.label ?? c.label} help={PLAIN[k]?.help} value={fmtUnit(c.current, u)} trend={changeText(c, u)}
+      prev={c.previous != null ? fmtUnit(c.previous, u) : null} pair={c.previous != null ? [c.previous, c.current] : undefined} />;
   };
 
   const ks = keywordStats(r.keywords);
@@ -231,388 +264,319 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
   const linkSegs = topN(bl.byType, 4);
   const pct0 = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-  const nav: [boolean, string, string][] = [
-    [true, 'summary', 'Summary'], [!!(r.info.summary || wins.length || watch.length || overall.length), 'team', 'Team notes'], [hasPerf, 'performance', 'Google'], [hist.length > 1, 'trend', 'Month by month'],
-    [hasKw, 'keywords', 'Searches'], [hasTracked, 'tracked', 'Rankings'], [hasLeadSection, 'leads', 'Enquiries'],
-    [hasBl, 'backlinks', 'Links built'], [true, 'glossary', 'Words explained'],
-  ];
+  // ---------------------------------------------------------------- tabs
+  const pctOf = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+  const nb = (n: number) => fmtInt(n);
+  const tabs: TabDef[] = [];
+  const shortStep = (t: string) => t.replace(/\s*\(.*?\)\s*/g, ' ').trim();
 
-  return (
-    <div className="report" id="top">
-      {banner}
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div>
-            <div className="agency">{AGENCY} · SEO report</div>
-            <div className="client-name">
-              {client.logoUrl && /^https:\/\//.test(client.logoUrl) && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={client.logoUrl} alt="" className="client-logo" />
-              )}
-              {client.name}
-            </div>
-            <div className="client-meta">
-              <b>{monthLabel(r.info.reportMonth)}</b>
-              {r.info.periodStart && r.info.periodEnd && <> · {fmtDate(r.info.periodStart)} – {fmtDate(r.info.periodEnd)}</>}
-              {days ? <> · last {days} days, compared with {before}</> : null}
-              {client.website && <> · <a href={client.website} target="_blank" rel="noopener noreferrer">{client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></>}
-            </div>
-          </div>
-          <div className="top-actions">
-            <Suspense>
-              <MonthPicker onChange={onMonthChange} current={r.info.reportMonth} months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} />
-            </Suspense>
-            <PresentButton />
-            <PrintButton />
-          </div>
+  // OVERVIEW
+  const overviewTiles = [
+    imp.current != null && <Tile key="imp" label="Seen on Google" help={PLAIN.impressions.help} value={fmtCount(imp.current)} trend={changeText(imp, 'count')} prev={imp.previous != null ? fmtCount(imp.previous) : null} pair={[imp.previous, imp.current]} />,
+    clk.current != null && <Tile key="clk" label="Visits from Google" help={PLAIN.clicks.help} value={fmtInt(clk.current)} trend={changeText(clk, 'count')} prev={clk.previous != null ? fmtInt(clk.previous) : null} pair={[clk.previous, clk.current]} />,
+    hasLeads && <Tile key="enq" label="Enquiries" help="Contact form, quote requests, WhatsApp and calls from your website." value={fmtInt(enq)} trend={enqTrend} prev={enqTrend && prevEnq != null ? fmtInt(prevEnq) : null} pair={enqTrend ? [prevEnq, enq] : undefined} fallback={prev ? 'not compared' : 'first month'} />,
+    posC.current != null ? <Tile key="pos" label="Avg. Google position" help={PLAIN.avg_position.help} value={posC.current.toFixed(1)} trend={changeText(posC, 'position')} prev={posC.previous != null ? posC.previous.toFixed(1) : null} pair={[posC.previous, posC.current]} />
+      : visitors != null && <Tile key="vis" label="Website visitors" help={PLAIN.active_users.help} value={fmtInt(visitors)} trend={cur('active_users') ? changeText(ch('active_users'), 'count') : null} />,
+  ].filter(Boolean);
+  const rates = funnel.map((f, i) => (i === 0 ? '' : f.link ?? ''))
+    .map((t) => t.replace(' people who saw you clicked', ' clicked').replace(' visitors contacted you', ' enquired').replace('+ visitors from other places', '+ other sources'));
+  const states = r.regions.slice(0, 5);
+  const stMax = Math.max(1, ...states.map((x) => x.sessions));
+  const chips = scorecard.map((row) => ({ ...row, label: row.title.replace('Being seen on Google', 'Seen on Google').replace('Shown in Google AI answers', 'AI answers').replace('Place on Google', 'Position') }));
+  const nextShort = plan.length ? plan.slice(0, 3).map((h) => h.text) : [
+    ...(near.length ? [`Push ${nb(near.length)} page-2 search terms onto page 1`] : []),
+    ...(ctrC.good === false || (imp.pct != null && clk.pct != null && imp.pct > clk.pct + 5) ? ['Rewrite page titles so more people click'] : []),
+    ...(hasBl ? ['Keep building links from trusted websites'] : []),
+    ...(hasLeads ? ['Make contact and WhatsApp buttons easier to find'] : []),
+  ].slice(0, 3);
+  const notesCount = wins.length + watch.length + overall.length + (r.info.summary ? 1 : 0);
+
+  tabs.push({ id: 'overview', label: 'Overview', icon: '◉', content: (
+    <div className="stack">
+      {overviewTiles.length > 0 && <div className="tiles">{overviewTiles}</div>}
+      {funnel.length > 1 && (
+        <div className="card">
+          <div className="ch"><b>From Google search to enquiry</b><span>{monthLabel(r.info.reportMonth)}</span></div>
+          <ol className={`flow n${funnel.length}`}>
+            {funnel.map((f, i) => <li key={f.label} className={`fs s${i}`}><small>{f.label}</small><b>{f.value}</b></li>)}
+          </ol>
+          <div className={`flow-rates n${funnel.length}`}>{rates.map((t, i) => <span key={i}>{t}</span>)}</div>
         </div>
-      </header>
-
-      <StickyNav title={`${client.name} · ${monthLabel(r.info.reportMonth, true)}`} items={nav.filter(([show]) => show).map(([, id, label]) => ({ id, label }))} />
-
-      <main className="page">
-        {/* THE STORY: one screen a business owner understands */}
-        <section className="section story" id="summary">
-          <div className="story-head">
-            <div className="story-kicker">{monthLabel(r.info.reportMonth)} · compared with {before}</div>
-            <h2 className="story-title">{verdict ? verdict.text : `${monthLabel(r.info.reportMonth)} in short`}</h2>
-            {storyLine && <p className="story-line">{storyLine}</p>}
+      )}
+      <div className="grid3">
+        {rankSegs.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Search terms by Google page</b><span>{nb(ks.queries)} terms</span></div>
+            <Donut segments={rankSegs.map((x) => ({ ...x, label: x.label.replace(' on Google', '').replace('Rest of page 1 ', '').replace('Further back ', '').replace(/[()]/g, '') }))} center={`${page1Share}%`} centerSub="on page 1" unit="search terms" />
+            {buckets[2].queries > 0 && <Take><b>{nb(buckets[2].queries)}</b> terms on page 2 = quickest wins</Take>}
           </div>
-
-          {funnel.length > 1 && (
-            <div className="card funnel-card">
-              <div className="card-head"><div><h3>From a Google search to an enquiry</h3><p>How people moved from seeing you on Google to contacting you this month.</p></div></div>
-              <ol className="funnel">
-                {funnel.map((f, i) => (
-                  <li key={f.label} className={`funnel-step s${i}`}>
-                    <div className="funnel-bar">
-                      <span className="funnel-icon" aria-hidden>{f.icon}</span>
-                      <span className="funnel-num">{f.value}</span>
-                      <span className="funnel-label">{f.label}</span>
-                      {f.trend && <span className={`funnel-trend ${f.trend.good == null ? 'flat' : f.trend.good ? 'good' : 'bad'}`}>{f.trend.good == null ? '' : f.trend.good ? '▲ ' : '▼ '}{f.trend.text}</span>}
-                    </div>
-                    <div className="funnel-help">{f.help}</div>
-                    {i > 0 && f.link && <div className="funnel-link">{f.link}</div>}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {(rankSegs.length > 0 || enqSegs.length > 0 || placeSegs.length > 0 || linkSegs.length > 0) && (
-            <div className="pic-grid">
-              {rankSegs.length > 0 && (
-                <Card title="Where your search terms rank" sub="All the searches that showed your website, by their place on Google.">
-                  <div className="pic-big">{page1Share}%<small>on page 1 of Google</small></div>
-                  <SegmentBar segments={rankSegs} unit="search terms" />
-                  <Insight>Page 1 search terms bring <b>{page1ClickShare}%</b> of the visits. The <b>{fmtInt(buckets[2].queries)}</b> on page 2 are the next ones to push up.</Insight>
-                </Card>
-              )}
-              {enqSegs.length > 0 && (
-                <Card title="How people contacted you" sub="Each enquiry by the way the visitor reached out.">
-                  <div className="pic-big">{fmtInt(enq)}<small>enquiries</small></div>
-                  <SegmentBar segments={enqSegs} unit="enquiries" />
-                  {enqTop && <Insight><b>{enqTop.label}</b> brought the most enquiries ({pct0(enqTop.value, enq)}%).</Insight>}
-                </Card>
-              )}
-              {placeSegs.length > 0 ? (
-                <Card title="Where visitors came from" sub="Visits from the top states in this report.">
-                  <div className="pic-big">{placeSegs[0].label}<small>sent the most visitors</small></div>
-                  <SegmentBar segments={placeSegs} unit="visits" />
-                  <Insight>Your top {Math.min(5, r.regions.length)} states sent <b>{fmtInt(placeSegs.reduce((a, x) => a + (x.label === 'Other' ? 0 : x.value), 0))}</b> visits; <b>{placeSegs[0].label}</b> alone sent {fmtInt(placeSegs[0].value)}.</Insight>
-                </Card>
-              ) : linkSegs.length > 0 && (
-                <Card title="Links we built for you" sub="New links from other websites, by type.">
-                  <div className="pic-big">{fmtInt(bl.links)}<small>new links</small></div>
-                  <SegmentBar segments={linkSegs} unit="links" />
-                  <Insight>From <b>{fmtInt(bl.domains)}</b> different websites. Links like these help Google trust your site.</Insight>
-                </Card>
-              )}
-            </div>
-          )}
-
-          <div className="story-grid">
-            {scorecard.length > 0 && (
-              <div className="card">
-                <div className="card-head"><div><h3>Report card</h3><p>Each area compared with {before}.</p></div></div>
-                <ul className="scorecard">
-                  {scorecard.map((row) => (
-                    <li key={row.title}>
-                      <span className="sc-icon" aria-hidden>{row.icon}</span>
-                      <div className="sc-body"><b>{row.title}</b><span>{row.line}</span></div>
-                      <span className={`sc-pill ${row.status}`}>{row.status === 'good' ? '✓ Going well' : row.status === 'bad' ? '! Needs work' : row.status === 'na' ? '• Not compared' : '• Steady'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {nextSteps.length > 0 && (
-              <div className="card next-card">
-                <div className="card-head"><div><h3>What we will do next</h3><p>Our plan for the coming month.</p></div></div>
-                <ol className="next-list">{nextSteps.map((t, i) => <li key={i}><span className="next-n">{i + 1}</span><span>{t}</span></li>)}</ol>
-              </div>
-            )}
+        )}
+        {enqSegs.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>How people contacted you</b><span>{nb(enq)} enquiries</span></div>
+            <Donut segments={enqSegs.map((x) => ({ ...x, label: x.label.replace(' Click', '').replace('Request ', '').replace(' Submit', '') }))} center={nb(enq)} unit="enquiries" />
+            {enqTop && <Take><b>{enqTop.label}</b> brings {pctOf(enqTop.value, enq)}% of enquiries</Take>}
           </div>
-        </section>
-
-        {/* TEAM NOTES */}
-        {(r.info.summary || wins.length > 0 || watch.length > 0 || overall.length > 0) && (
-          <section className="section" id="team">
-            <SectionHead icon="📝" title="What our team says" lead="The notes our SEO team wrote for this month." />
-            {r.info.summary && <p className="lead-text">{r.info.summary}</p>}
-            <div className="glance-grid">
-              {wins.length > 0 && (
-                <div className="card list-card good">
-                  <h3><span className="dot good">✓</span>What went well</h3>
-                  <ul>{wins.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
-                </div>
-              )}
-              {watch.length > 0 && (
-                <div className="card list-card warn">
-                  <h3><span className="dot warn">!</span>Needs attention</h3>
-                  <ul>{watch.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
-                </div>
-              )}
-            </div>
-            {overall.length > 0 && (
-              <div className="card overall">
-                <b>Overall</b>
-                {overall.map((h, i) => <p key={i}>{h.text}</p>)}
-              </div>
-            )}
-          </section>
         )}
-
-        {/* GOOGLE */}
-        {hasPerf && (
-          <section className="section" id="performance">
-            <SectionHead icon="🔎" title="How people find you on Google" lead={`Each number is compared with ${before}. Green means better, red means worse.`} />
-            {hasSearch && (<><div className="group-title">Google search</div>
-              <div className="grid grid-fit">{stat('impressions')}{stat('clicks')}{stat('ctr')}{stat('avg_position')}</div></>)}
-            {(hasAi || hasImage || hasVisitors) && (
-              <div className="group-row">
-                {[
-                  hasAi && { t: 'Google AI answers', keys: ['ai_impressions', 'ai_clicks'] },
-                  hasImage && { t: 'Google Images', keys: ['image_impressions', 'image_clicks', 'image_position'] },
-                  hasVisitors && { t: 'Your website', keys: ['active_users', 'new_users', 'engagement_sec'] },
-                ].filter((g): g is { t: string; keys: string[] } => !!g).map((g) => {
-                  const cards = g.keys.map((k) => stat(k)).filter(Boolean);
-                  return (
-                    <div key={g.t} className="group" style={{ flexGrow: cards.length }}>
-                      <div className="group-title">{g.t}</div>
-                      <div className="group-grid" style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }}>{cards}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {(changes.some((c) => c.pct != null) || pairs.length > 0) && (
-              <div className="grid-2">
-                {changes.some((c) => c.pct != null) && (
-                  <Card title="Better or worse than before" sub="Change for each number. Green is better, red is worse. For position, moving down the list counts as worse.">
-                    <ChangeChart items={changes.filter((c) => c.pct != null).map((c) => ({
-                      label: PLAIN[c.key]?.label ?? c.label, pct: c.pct!, good: c.good,
-                      detail: `${fmtUnit(c.previous, unit(c.key))} → ${fmtUnit(c.current, unit(c.key))}`,
-                    }))} />
-                  </Card>
-                )}
-                {pairs.length > 0 && (
-                  <Card title="Before and now, side by side" sub="The biggest Google numbers for the previous period and this one.">
-                    <PrevNowChart items={pairs} prevLabel="Before" curLabel="Now" />
-                  </Card>
-                )}
-              </div>
-            )}
-            {changeInsight && <Insight>{changeInsight}</Insight>}
-            {pairInsight && <Insight>{pairInsight}</Insight>}
-          </section>
+        {states.length > 0 ? (
+          <div className="card">
+            <div className="ch"><b>Top states</b><span>visits</span></div>
+            <div className="hbars">{states.map((x) => <div key={x.region}><span>{x.region}</span><s style={{ width: `${Math.max(2, (x.sessions / stMax) * 100)}%` }} /><b>{nb(x.sessions)}</b></div>)}</div>
+            {states[1] && <Take><b>{states[0].region}</b> sends {+(states[0].sessions / states[1].sessions).toFixed(1)}× the next state</Take>}
+          </div>
+        ) : linkSegs.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Links built</b><span>{nb(bl.links)} links</span></div>
+            <Donut segments={linkSegs} center={nb(bl.links)} unit="links" />
+            <Take>From <b>{nb(bl.domains)}</b> different websites</Take>
+          </div>
         )}
-
-        {/* TREND */}
-        {hist.length > 1 && (
-          <section className="section" id="trend">
-            <SectionHead icon="📈" title="Month by month" lead="How the main numbers moved across every report so far. Hover a point to see the exact value." />
-            {periodMismatch && (
-              <div className="notice">These reports cover different numbers of days ({hist.map((h) => `${h.label}: ${h.days ?? '?'} days`).join(', ')}), so a shorter report can show smaller totals.</div>
-            )}
-            <Card><TrendChart data={hist} /></Card>
-            {histFirst.impressions != null && histLast.impressions != null && (
-              <Insight>From {histFirst.label} to {histLast.label}, times seen on Google went from <b>{fmtCount(histFirst.impressions)}</b> to <b>{fmtCount(histLast.impressions)}</b>
-                {histFirst.clicks != null && histLast.clicks != null && <> and visits from Google from <b>{fmtInt(histFirst.clicks)}</b> to <b>{fmtInt(histLast.clicks)}</b></>}.</Insight>
-            )}
-          </section>
-        )}
-
-        {/* SEARCHES */}
-        {hasKw && (
-          <section className="section" id="keywords">
-            <SectionHead icon="💬" title="What people search to find you" lead={`Search terms (not including your brand name) that showed ${client.name} on Google. Google hides very rare searches, so these add up to less than the total.`} />
-            <div className="grid">
-              <Stat label="Search terms" value={fmtInt(ks.queries)} help="Different searches that showed your website." prev={prev ? fmtInt(keywordStats(prev.keywords).queries) : null} />
-              <Stat label="Visits from them" value={fmtInt(ks.clicks)} help={`Click rate ${ks.ctr.toFixed(2)}%.`} />
-              <Stat label="In the top 3 on Google" value={fmtInt(ks.top3)} help={`${fmtInt(ks.top10)} are on page 1 (top 10).`} />
-              <Stat label="Almost on page 1" value={fmtInt(ks.striking)} help="Positions 8–20: the quickest wins for next month." />
-            </div>
-            <Card title="Every search term on one map" sub="Each dot is one search term. Further left = higher on Google, higher up = seen more often, bigger dot = more visits. Hover a dot for details. The shaded band (positions 8–20) holds the quickest wins.">
-              <ScatterChart rows={r.keywords} />
-            </Card>
-            <Insight>
-              <b>{fmtInt(ks.top10)}</b> of {fmtInt(ks.queries)} search terms ({page1Share}%) are already on page 1 of Google and bring <b>{page1ClickShare}%</b> of these visits.
-              {near.length > 0 && <> Another <b>{fmtInt(near.length)}</b> terms are on page 2 (positions 11–20) and were seen <b>{fmtCount(nearSeen)}</b> times: moving them up is the quickest way to more visits{topNear && <>, starting with “{topNear.query}” (seen {fmtInt(topNear.impressions)} times, position {topNear.position.toFixed(1)})</>}.</>}
-            </Insight>
-            <div className="grid-2">
-              <Card title="Where your search terms rank" sub="How many search terms sit at each position on Google.">
-                <Bars items={buckets.map((b) => ({ label: b.label, value: b.queries, text: `${fmtInt(b.queries)} · ${fmtInt(b.clicks)} visits`, title: `${b.label}: ${b.queries} search terms, ${b.clicks} visits` }))} />
-              </Card>
-              {movers ? (
-                <Card title="Biggest moves since last month" sub="Search terms with 50+ appearances. Position shown as before → now.">
-                  <div className="grid-2" style={{ gap: 18 }}>
-                    <div>
-                      <div className="small good-text" style={{ fontWeight: 650, marginBottom: 6 }}>▲ Moved up</div>
-                      <table className="t"><tbody>{movers.up.slice(0, 7).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r muted">{x.before.toFixed(1)} → {x.after.toFixed(1)}</td></tr>)}</tbody></table>
-                    </div>
-                    <div>
-                      <div className="small bad-text" style={{ fontWeight: 650, marginBottom: 6 }}>▼ Moved down</div>
-                      <table className="t"><tbody>{movers.down.slice(0, 7).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r muted">{x.before.toFixed(1)} → {x.after.toFixed(1)}</td></tr>)}</tbody></table>
-                    </div>
-                  </div>
-                </Card>
-              ) : (
-                <Card title="Biggest moves" sub="Shown from the second month onwards."><p className="muted small">No earlier month to compare with yet.</p></Card>
-              )}
-            </div>
-            <div className="grid-2">
-              <Card title="Next targets: almost on page 1" sub="Searches at positions 8–20, most seen first. Small improvements here bring new visits.">
-                <div className="twrap" style={{ maxHeight: 340 }}>
-                  <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Visits</th><th className="r">Position</th></tr></thead>
-                    <tbody>{striking(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{fmtInt(x.impressions)}</td><td className="r">{x.clicks}</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
-                </div>
-              </Card>
-              <Card title="Seen a lot, rarely clicked" sub="You rank in the top 5 but few people click. Better page titles can win these visits.">
-                <div className="twrap" style={{ maxHeight: 340 }}>
-                  <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Click rate</th><th className="r">Position</th></tr></thead>
-                    <tbody>{lowCtr(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{fmtInt(x.impressions)}</td><td className="r">{x.ctr.toFixed(2)}%</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
-                </div>
-              </Card>
-            </div>
-            <More label={`See all ${fmtInt(r.keywords.length)} search terms`}><KeywordTable rows={r.keywords} /></More>
-          </section>
-        )}
-
-        {/* RANKINGS */}
-        {hasTracked && (
-          <section className="section" id="tracked">
-            <SectionHead icon="🏆" title="Your most important keywords" lead="The keywords we track for your business, and where each one appears on Google. Position 1 is the very top; positions 1–10 are page 1." />
-            <div className="grid">
-              <Stat label="Keywords tracked" value={fmtInt(ts.tracked)} help={`Across ${fmtInt(ts.pages)} pages of your website.`} />
-              <Stat label="On page 1 of Google" value={fmtInt(ts.page1)} help={`${ts.page1Pct.toFixed(0)}% of the keywords we track.`} />
-              <Stat label="In the top 3" value={fmtInt(ts.top3)} help={`${fmtInt(ts.first)} of them at number 1.`} />
-              {ts.hasHistory
-                ? <Stat label="Moved since last month" value={`${ts.improved} ▲  ${ts.declined} ▼`} help={`${ts.tracked - ts.improved - ts.declined} stayed the same.`} />
-                : <Stat label="Average position" value={ts.avg == null ? '—' : ts.avg.toFixed(1)} help="Lower is better." />}
-            </div>
-            <Insight><b>{fmtInt(ts.page1)}</b> of the {fmtInt(ts.tracked)} keywords we track for you are on page 1 of Google, and <b>{fmtInt(ts.top3)}</b> are in the top 3, where most clicks happen.</Insight>
-            {ts.hasHistory && ts.tracked - ts.improved - ts.declined > ts.tracked * 0.9 && (
-              <div className="notice">Almost every tracked keyword has the same position as last month.</div>
-            )}
-            <div className="grid-2">
-              <Card title="Where your important keywords rank">
-                <Bars items={trackedBands(r.tracked).map((b, i) => ({ label: b.label, value: b.value, color: i <= 2 ? 'var(--brand-2)' : 'var(--chart-muted)' }))} />
-              </Card>
-              <Card title="Pages with the most keywords" sub="The number after “avg” is the page’s average position.">
-                <Bars items={Object.entries(r.tracked.reduce<Record<string, number[]>>((acc, t) => { (acc[t.targetUrl] ||= []).push(t.position ?? NaN); return acc; }, {}))
-                  .map(([url, ps]) => { const ok = ps.filter((p) => !Number.isNaN(p)); return { url, n: ps.length, avg: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null }; })
-                  .sort((a, b) => b.n - a.n).slice(0, 8)
-                  .map((x) => ({ label: (x.url.replace(/^https?:\/\/[^/]+/, '').replace(/\/$/, '').split('/').pop() || 'home page').replace(/-/g, ' '), value: x.n, text: `${x.n} · avg ${x.avg?.toFixed(1) ?? '—'}`, title: x.url }))} />
-              </Card>
-            </div>
-            <More label={`See all ${fmtInt(r.tracked.length)} tracked keywords`}><TrackedTable rows={tracked} hasHistory={ts.hasHistory} /></More>
-          </section>
-        )}
-
-        {/* ENQUIRIES */}
-        {hasLeadSection && (
-          <section className="section" id="leads">
-            <SectionHead icon="📞" title="Enquiries & visitors" lead="What visitors did on your website, from Microsoft Clarity and Google Analytics." />
-            {hasLeads && leadTop && (
-              <Insight>Your website brought <b>{fmtInt(enq)} enquiries</b>. The most used way to reach you was <b>{leadTop.event}</b> ({fmtInt(leadTop.sessions)}){r.regions[0] && <>, and most visitors came from <b>{r.regions[0].region}</b></>}.</Insight>
-            )}
-            <div className="grid">
-              {hasLeads && <Stat label="Enquiries" value={fmtInt(enq)} help="Contact, quote, WhatsApp, call and form actions." trend={enqTrend} prev={prevEnq != null ? `${fmtInt(prevEnq)}${sameLength ? '' : ` (${prev?.info.periodDays ?? '?'} days)`}` : null} />}
-              {visitorKpis.map((k) => (
-                <Stat key={k} label={BEHAVIOUR_METRICS.find((x) => x.key === k)!.label} value={fmtUnit(beh(k), behUnit(k))}
-                  help={k === 'unique_users' && beh('new_user_sessions_pct') != null ? `${beh('new_user_sessions_pct')}% of visits were from new people.` : k === 'sessions' ? 'Total visits recorded.' : k === 'pages_per_session' ? 'Pages a visitor looks at on average.' : k === 'active_time_sec' ? 'Average active time per visit.' : undefined} />
+      </div>
+      <div className="grid-2b">
+        {chips.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Report card</b><span>vs {before}</span></div>
+            <div className="chips">
+              {chips.map((c) => (
+                <span key={c.title} className={`sc ${c.status}`} title={c.line}>
+                  {c.status === 'good' ? '✓' : c.status === 'bad' ? '!' : '•'} {c.label}
+                </span>
               ))}
             </div>
-            <div className="grid-2">
-              {hasLeads && (
-                <Card title="How people contacted you" sub="Visits in which each action happened. Grey actions are not counted as enquiries.">
-                  <Bars items={r.leads.filter((l) => l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))
-                    .map((l) => ({ label: l.event, value: l.sessions!, color: isEnquiry(l) ? 'var(--brand-2)' : 'var(--chart-muted)' }))} />
-                </Card>
-              )}
-              {r.regions.length > 0 && (
-                <Card title="Where visitors came from" sub="Visits by state.">
-                  <Bars items={r.regions.map((x) => ({ label: x.region, value: x.sessions }))} />
-                </Card>
-              )}
-              {frustration.length > 0 && (
-                <Card title="Visitor experience" sub="Share of visits with a frustration signal. Lower is better.">
-                  <Bars max={Math.max(20, ...frustration.map((k) => beh(k) ?? 0))}
-                    items={frustration.map((k) => ({ label: BEHAVIOUR_METRICS.find((x) => x.key === k)!.label, value: beh(k)!, text: `${beh(k)}%`, color: beh(k)! >= 5 ? 'var(--warn)' : 'var(--good)' }))} />
-                </Card>
-              )}
-              {r.topPages.length > 0 && (
-                <Card title="Most visited pages" sub="Google Analytics.">
-                  <div className="twrap" style={{ maxHeight: 320 }}>
-                    <table className="t"><thead><tr><th>Page</th><th className="r">Views</th><th className="r">Visitors</th></tr></thead>
-                      <tbody>{r.topPages.map((p) => <tr key={p.page}><td>{p.page}</td><td className="r">{fmtCount(p.views)}</td><td className="r">{fmtCount(p.activeUsers)}</td></tr>)}</tbody></table>
-                  </div>
-                </Card>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* BACKLINKS */}
-        {hasBl && (
-          <section className="section" id="backlinks">
-            <SectionHead icon="🔗" title="Links we built for you" lead="Other websites that now link to you. Links like these help Google trust your website and rank it higher." />
-            <div className="grid">
-              <Stat label="Links built this month" value={fmtInt(bl.links)} prev={prev ? fmtInt(prev.backlinks.length) : null} />
-              <Stat label="Different websites" value={fmtInt(bl.domains)} help="Links from many different websites count more than many links from one." />
-              <Stat label="Total so far" value={fmtInt(months.slice(0, curIdx + 1).reduce((s, x) => s + x.backlinks.length, 0))} help={`Since ${monthLabel(months[0].info.reportMonth)}.`} />
-            </div>
-            {bl.byType[0] && <Insight>We built <b>{fmtInt(bl.links)} links</b> from <b>{fmtInt(bl.domains)} websites</b> this month. Most were <b>{bl.byType[0].label.toLowerCase()}</b> links ({fmtInt(bl.byType[0].value)}).</Insight>}
-            <div className="grid-2">
-              <Card title="Links by type"><Bars items={bl.byType} /></Card>
-              <More label={`See all ${fmtInt(r.backlinks.length)} links`}><BacklinkTable rows={r.backlinks} /></More>
-            </div>
-          </section>
-        )}
-
-        {/* GLOSSARY */}
-        <section className="section" id="glossary">
-          <SectionHead icon="📖" title="Words explained" lead="Short meanings of the terms in this report." />
-          <div className="card glossary">
-            <dl>
-              <div><dt>Seen on Google (impressions)</dt><dd>Each time your website shows up in someone’s Google results, even if they don’t click.</dd></div>
-              <div><dt>Visits from Google (clicks)</dt><dd>Each time someone clicks your website in Google.</dd></div>
-              <div><dt>Click rate (CTR)</dt><dd>Visits ÷ times seen. 1% means 1 in 100 people who saw you clicked.</dd></div>
-              <div><dt>Position</dt><dd>Your place in Google’s list. 1–10 is page 1, 11–20 is page 2. Lower is better.</dd></div>
-              <div><dt>Google AI answers (AI Overview)</dt><dd>The AI-written summary Google shows at the top of some searches, with links to sources.</dd></div>
-              <div><dt>Search terms (keywords)</dt><dd>The words people typed into Google before seeing your website.</dd></div>
-              <div><dt>Enquiries</dt><dd>Visitors who used your contact form, asked for a quote, or tapped WhatsApp or call.</dd></div>
-              <div><dt>Links (backlinks)</dt><dd>Links to your website from other websites. Google treats them like recommendations.</dd></div>
-            </dl>
+            {verdict && <Take><b>{ups} of {compared.length}</b> key numbers improved · {verdict.text.toLowerCase()}</Take>}
           </div>
-        </section>
-      </main>
-
-      <footer className="footer">
-        <span>Prepared by {r.info.preparedBy || AGENCY} for {client.name}</span>
-        <span>{monthLabel(r.info.reportMonth)} report</span>
-      </footer>
+        )}
+        {nextShort.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Next month</b><span>our plan</span></div>
+            <ol className="next">{nextShort.map((t, i) => <li key={i} title={t}><em>{i + 1}</em><span>{shortStep(t)}</span></li>)}</ol>
+          </div>
+        )}
+      </div>
+      {notesCount > 0 && (
+        <More label={`Team notes (${notesCount})`}>
+          {r.info.summary && <p className="note-p">{r.info.summary}</p>}
+          <div className="grid-2b">
+            {wins.length > 0 && <div><div className="note-h good">✓ What went well</div><ul className="notes">{wins.map((h, i) => <li key={i}>{h.text}</li>)}</ul></div>}
+            {watch.length > 0 && <div><div className="note-h bad">! Needs attention</div><ul className="notes">{watch.map((h, i) => <li key={i}>{h.text}</li>)}</ul></div>}
+          </div>
+          {overall.map((h, i) => <p key={i} className="note-p"><b>Overall:</b> {h.text}</p>)}
+        </More>
+      )}
     </div>
+  ) });
+
+  // GOOGLE
+  if (hasPerf) tabs.push({ id: 'google', label: 'Google', icon: '⌕', content: (
+    <div className="stack">
+      {hasSearch && <><div className="gt">Google search</div><div className="tiles">{stat('impressions')}{stat('clicks')}{stat('ctr')}{stat('avg_position')}</div></>}
+      {(hasAi || hasImage || hasVisitors) && (
+        <div className="group-row">
+          {[
+            hasAi && { t: 'Google AI answers', keys: ['ai_impressions', 'ai_clicks'] },
+            hasImage && { t: 'Google Images', keys: ['image_impressions', 'image_clicks', 'image_position'] },
+            hasVisitors && { t: 'Your website', keys: ['active_users', 'new_users', 'engagement_sec'] },
+          ].filter((g): g is { t: string; keys: string[] } => !!g).map((g) => {
+            const cards = g.keys.map((k) => stat(k)).filter(Boolean);
+            return (
+              <div key={g.t} className="group" style={{ flexGrow: cards.length }}>
+                <div className="gt">{g.t}</div>
+                <div className="group-grid" style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }}>{cards}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="grid-2b">
+        {changes.some((c) => c.pct != null) && (
+          <div className="card">
+            <div className="ch"><b>Better or worse</b><span>vs {before}</span></div>
+            <ChangeChart items={changes.filter((c) => c.pct != null).map((c) => ({ label: PLAIN[c.key]?.label ?? c.label, pct: c.pct!, good: c.good, detail: `${fmtUnit(c.previous, unit(c.key))} → ${fmtUnit(c.current, unit(c.key))}` }))} />
+            {(best || worst) && <Take>{best && <>Best: <b>{nameOf(best.key, best.label)}</b> {changeText(best, unit(best.key))?.text}</>}{best && worst && ' · '}{worst && <>To fix: <b>{nameOf(worst.key, worst.label)}</b></>}</Take>}
+          </div>
+        )}
+        {pairs.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Before and now</b><span>biggest numbers</span></div>
+            <PrevNowChart items={pairs} prevLabel="Before" curLabel="Now" />
+          </div>
+        )}
+      </div>
+      {hist.length > 1 && (
+        <div className="card">
+          <div className="ch"><b>Month by month</b><span>{hist.length} reports</span></div>
+          {periodMismatch && <p className="muted small" style={{ margin: '0 0 8px' }}>Reports cover different numbers of days ({hist.map((h) => `${h.label}: ${h.days ?? '?'}`).join(', ')}).</p>}
+          <TrendChart data={hist} />
+          {histFirst.impressions != null && histLast.impressions != null && <Take>Seen on Google: <b>{fmtCount(histFirst.impressions)}</b> ({histFirst.label}) → <b>{fmtCount(histLast.impressions)}</b> ({histLast.label})</Take>}
+        </div>
+      )}
+    </div>
+  ) });
+
+  // SEARCHES
+  if (hasKw) tabs.push({ id: 'searches', label: 'Searches', icon: '✎', content: (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="Search terms" value={nb(ks.queries)} help="Different searches (not your brand name) that showed your website." prev={prev ? nb(keywordStats(prev.keywords).queries) : null} />
+        <Tile label="Visits from them" value={nb(ks.clicks)} help={`Click rate ${ks.ctr.toFixed(2)}%.`} />
+        <Tile label="On page 1" value={nb(ks.top10)} help={`${nb(ks.top3)} of them in the top 3.`} />
+        <Tile label="On page 2" value={nb(near.length)} help="Positions 11–20: the quickest wins for next month." />
+      </div>
+      <div className="card">
+        <div className="ch"><b>Every search term on one map</b><span>hover a dot</span></div>
+        <ScatterChart rows={r.keywords} />
+        <Take><b>{nb(ks.top10)}</b> of {nb(ks.queries)} terms on page 1 · <b>{nb(near.length)}</b> on page 2{topNear && <> · start with “{topNear.query}”</>}</Take>
+      </div>
+      <div className="grid-2b">
+        <div className="card">
+          <div className="ch"><b>Where terms rank</b><span>terms · visits</span></div>
+          <Bars items={buckets.map((b) => ({ label: b.label, value: b.queries, text: `${nb(b.queries)} · ${nb(b.clicks)}`, title: `${b.label}: ${b.queries} search terms, ${b.clicks} visits` }))} />
+        </div>
+        <div className="card">
+          <div className="ch"><b>Biggest moves</b><span>position before → now</span></div>
+          {movers ? (
+            <div className="grid-2b tight">
+              <div><div className="note-h good">▲ Up</div><table className="t"><tbody>{movers.up.slice(0, 6).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r muted">{x.before.toFixed(1)} → {x.after.toFixed(1)}</td></tr>)}</tbody></table></div>
+              <div><div className="note-h bad">▼ Down</div><table className="t"><tbody>{movers.down.slice(0, 6).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r muted">{x.before.toFixed(1)} → {x.after.toFixed(1)}</td></tr>)}</tbody></table></div>
+            </div>
+          ) : <p className="muted small">Shown from the second month.</p>}
+        </div>
+      </div>
+      <div className="grid-2b">
+        <div className="card">
+          <div className="ch"><b>Next targets</b><span>positions 8–20</span></div>
+          <div className="twrap" style={{ maxHeight: 320 }}>
+            <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Visits</th><th className="r">Pos.</th></tr></thead>
+              <tbody>{striking(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.clicks}</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
+          </div>
+        </div>
+        <div className="card">
+          <div className="ch"><b>Seen a lot, few clicks</b><span>top 5, low click rate</span></div>
+          <div className="twrap" style={{ maxHeight: 320 }}>
+            <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Click %</th><th className="r">Pos.</th></tr></thead>
+              <tbody>{lowCtr(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.ctr.toFixed(2)}%</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
+          </div>
+        </div>
+      </div>
+      <More label={`All ${nb(r.keywords.length)} search terms`}><KeywordTable rows={r.keywords} /></More>
+    </div>
+  ) });
+
+  // RANKINGS
+  if (hasTracked) tabs.push({ id: 'rankings', label: 'Rankings', icon: '★', content: (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="Keywords tracked" value={nb(ts.tracked)} help={`Across ${nb(ts.pages)} pages of your website.`} />
+        <Tile label="On page 1" value={nb(ts.page1)} help={`${ts.page1Pct.toFixed(0)}% of the keywords we track.`} />
+        <Tile label="In the top 3" value={nb(ts.top3)} help={`${nb(ts.first)} of them at number 1.`} />
+        {ts.hasHistory
+          ? <Tile label="Moved up / down" value={`${ts.improved} / ${ts.declined}`} help={`${ts.tracked - ts.improved - ts.declined} stayed the same.`} />
+          : <Tile label="Average position" value={ts.avg == null ? '—' : ts.avg.toFixed(1)} help="Lower is better." />}
+      </div>
+      <div className="grid-2b">
+        <div className="card">
+          <div className="ch"><b>Where they rank</b><span>keywords</span></div>
+          <Bars items={trackedBands(r.tracked).map((b, i) => ({ label: b.label, value: b.value, color: i <= 2 ? 'var(--blue)' : 'var(--muted-mark)' }))} />
+          <Take><b>{nb(ts.page1)}</b> of {nb(ts.tracked)} on page 1 · <b>{nb(ts.top3)}</b> in the top 3</Take>
+        </div>
+        <div className="card">
+          <div className="ch"><b>Pages with most keywords</b><span>count · avg position</span></div>
+          <Bars items={Object.entries(r.tracked.reduce<Record<string, number[]>>((acc, t) => { (acc[t.targetUrl] ||= []).push(t.position ?? NaN); return acc; }, {}))
+            .map(([url, ps]) => { const ok = ps.filter((p) => !Number.isNaN(p)); return { url, n: ps.length, avg: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null }; })
+            .sort((a, b) => b.n - a.n).slice(0, 8)
+            .map((x) => ({ label: (x.url.replace(/^https?:\/\/[^/]+/, '').replace(/\/$/, '').split('/').pop() || 'home page').replace(/-/g, ' '), value: x.n, text: `${x.n} · ${x.avg?.toFixed(1) ?? '—'}`, title: x.url }))} />
+        </div>
+      </div>
+      <More label={`All ${nb(r.tracked.length)} tracked keywords`}><TrackedTable rows={tracked} hasHistory={ts.hasHistory} /></More>
+    </div>
+  ) });
+
+  // ENQUIRIES
+  if (hasLeadSection) tabs.push({ id: 'enquiries', label: 'Enquiries', short: 'Leads', icon: '☎', content: (
+    <div className="stack">
+      <div className="tiles">
+        {hasLeads && <Tile label="Enquiries" value={nb(enq)} help="Contact, quote, WhatsApp, call and form actions." trend={enqTrend} prev={enqTrend && prevEnq != null ? nb(prevEnq) : null} fallback={prev ? 'not compared' : undefined} />}
+        {visitorKpis.map((k) => (
+          <Tile key={k} label={BEHAVIOUR_METRICS.find((x) => x.key === k)!.label} value={fmtUnit(beh(k), behUnit(k))}
+            help={k === 'unique_users' && beh('new_user_sessions_pct') != null ? `${beh('new_user_sessions_pct')}% of visits were from new people.` : k === 'sessions' ? 'Total visits recorded.' : k === 'pages_per_session' ? 'Pages a visitor looks at on average.' : k === 'active_time_sec' ? 'Average active time per visit.' : undefined} />
+        ))}
+      </div>
+      <div className="grid-2b">
+        {hasLeads && (
+          <div className="card">
+            <div className="ch"><b>How people contacted you</b><span>visits with the action</span></div>
+            <Bars items={r.leads.filter((l) => l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0)).map((l) => ({ label: l.event, value: l.sessions!, color: isEnquiry(l) ? 'var(--blue)' : 'var(--muted-mark)' }))} />
+            {leadTop && <Take><b>{leadTop.event}</b> is the top way to reach you · grey = not an enquiry</Take>}
+          </div>
+        )}
+        {r.regions.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Where visitors came from</b><span>visits by state</span></div>
+            <Bars items={r.regions.map((x) => ({ label: x.region, value: x.sessions }))} />
+          </div>
+        )}
+        {frustration.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Visitor experience</b><span>lower is better</span></div>
+            <Bars max={Math.max(20, ...frustration.map((k) => beh(k) ?? 0))}
+              items={frustration.map((k) => ({ label: BEHAVIOUR_METRICS.find((x) => x.key === k)!.label, value: beh(k)!, text: `${beh(k)}%`, color: beh(k)! >= 5 ? 'var(--warn)' : 'var(--good-mark)' }))} />
+          </div>
+        )}
+        {r.topPages.length > 0 && (
+          <div className="card">
+            <div className="ch"><b>Most visited pages</b><span>Google Analytics</span></div>
+            <div className="twrap" style={{ maxHeight: 300 }}>
+              <table className="t"><thead><tr><th>Page</th><th className="r">Views</th><th className="r">Visitors</th></tr></thead>
+                <tbody>{r.topPages.map((p) => <tr key={p.page}><td>{p.page}</td><td className="r">{fmtCount(p.views)}</td><td className="r">{fmtCount(p.activeUsers)}</td></tr>)}</tbody></table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  ) });
+
+  // LINKS
+  if (hasBl) tabs.push({ id: 'links', label: 'Links built', short: 'Links', icon: '⛓', content: (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="Links this month" value={nb(bl.links)} help="New links to your website from other websites." prev={prev ? nb(prev.backlinks.length) : null} />
+        <Tile label="Different websites" value={nb(bl.domains)} help="Links from many different websites count more." />
+        <Tile label="Total so far" value={nb(months.slice(0, curIdx + 1).reduce((a, x) => a + x.backlinks.length, 0))} help={`Since ${monthLabel(months[0].info.reportMonth)}.`} />
+      </div>
+      <div className="grid-2b">
+        <div className="card">
+          <div className="ch"><b>Links by type</b><span>{nb(bl.links)} links</span></div>
+          <Donut segments={linkSegs} center={nb(bl.links)} unit="links" />
+          {bl.byType[0] && <Take>Most were <b>{bl.byType[0].label.toLowerCase()}</b> links</Take>}
+        </div>
+        <More label={`All ${nb(r.backlinks.length)} links`}><BacklinkTable rows={r.backlinks} /></More>
+      </div>
+    </div>
+  ) });
+
+  // HELP
+  tabs.push({ id: 'help', label: 'Words explained', short: 'Help', icon: '?', content: (
+    <div className="card glossary">
+      <dl>
+        <div><dt>Seen on Google</dt><dd>Each time your website shows up in someone’s Google results, even without a click.</dd></div>
+        <div><dt>Visits from Google</dt><dd>Each time someone clicks your website in Google.</dd></div>
+        <div><dt>Click rate</dt><dd>Visits ÷ times seen. 1% = 1 in 100 people clicked.</dd></div>
+        <div><dt>Position</dt><dd>Your place in Google’s list. 1–10 is page 1, 11–20 page 2. Lower is better.</dd></div>
+        <div><dt>Google AI answers</dt><dd>The AI summary Google shows at the top of some searches.</dd></div>
+        <div><dt>Search terms</dt><dd>The words people typed into Google before seeing your website.</dd></div>
+        <div><dt>Enquiries</dt><dd>Contact form, quote request, WhatsApp or call from your website.</dd></div>
+        <div><dt>Links</dt><dd>Links to your website from other websites. Google treats them like recommendations.</dd></div>
+      </dl>
+    </div>
+  ) });
+
+  const site = client.website ? client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : undefined;
+  const period = [monthLabel(r.info.reportMonth), r.info.periodStart && r.info.periodEnd ? `${fmtDate(r.info.periodStart)} – ${fmtDate(r.info.periodEnd)}` : null, `vs ${before}`].filter(Boolean).join(' · ');
+  return (
+    <Suspense>
+      <DashboardShell brand={client.name} sub={site} logoUrl={client.logoUrl} agency={r.info.preparedBy || AGENCY} period={period}
+        months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} current={r.info.reportMonth}
+        onMonthChange={onMonthChange} tabs={tabs} banner={banner} />
+    </Suspense>
   );
 }

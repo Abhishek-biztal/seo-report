@@ -30,128 +30,134 @@ export function MonthPicker({ months, current, onChange }: { months: { value: st
   );
 }
 
-/**
- * Presentation mode: full screen, one section per screen, bigger text.
- * Arrow keys / space / page keys move between sections; Esc leaves.
- */
-export function PresentButton() {
-  const [on, setOn] = useState(false);
-  const [idx, setIdx] = useState(0);
-  const [count, setCount] = useState(0);
-  const sections = () => Array.from(document.querySelectorAll<HTMLElement>('.report .section'));
+export interface TabDef { id: string; label: string; short?: string; icon: string; content: React.ReactNode }
 
-  const go = useCallback((i: number) => {
-    const list = sections();
-    const n = Math.max(0, Math.min(list.length - 1, i));
-    setIdx(n);
-    list[n]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+/**
+ * The dashboard frame: a sidebar (desktop) or bottom tab bar (mobile), a top bar with
+ * the month picker, Present and PDF, and one panel per tab. Present mode walks the tabs
+ * like slides. Printing shows every tab, one after another.
+ */
+export function DashboardShell({ brand, sub, logoUrl, agency, period, months, current, onMonthChange, tabs, banner }: {
+  brand: string; sub?: string; logoUrl?: string | null; agency: string; period: string;
+  months: { value: string; label: string }[]; current: string; onMonthChange?: (m: string) => void;
+  tabs: TabDef[]; banner?: React.ReactNode;
+}) {
+  const [active, setActive] = useState(tabs[0]?.id ?? '');
+  const [presenting, setPresenting] = useState(false);
+  const idx = Math.max(0, tabs.findIndex((t) => t.id === active));
+
+  // open the tab named in the address (#searches), and follow back/forward
+  useEffect(() => {
+    const fromHash = () => { const h = location.hash.slice(1); if (tabs.some((t) => t.id === h)) setActive(h); };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, [tabs]);
+
+  const open = useCallback((id: string) => {
+    setActive(id);
+    history.replaceState(null, '', `${location.pathname}${location.search}#${id}`);
+    window.scrollTo({ top: 0 });
   }, []);
 
   const stop = useCallback(() => {
+    setPresenting(false);
     document.documentElement.classList.remove('presenting');
-    setOn(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }, []);
-
   const start = () => {
+    setPresenting(true);
     document.documentElement.classList.add('presenting');
-    setCount(sections().length);
-    setOn(true);
     document.documentElement.requestFullscreen?.().catch(() => {});
-    setTimeout(() => go(0), 60);
+    open(tabs[0].id);
   };
 
   useEffect(() => {
-    if (!on) return;
+    if (!presenting) return;
     const key = (e: KeyboardEvent) => {
-      const cur = sections()[idx]?.getBoundingClientRect();
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
+      const atTop = window.scrollY <= 8;
+      if (['ArrowRight', 'PageDown', ' ', 'ArrowDown'].includes(e.key)) {
         e.preventDefault();
-        // a long section scrolls a screen at a time before moving on
-        if (cur && cur.bottom > window.innerHeight + 40) window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
-        else go(idx + 1);
-      } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
+        // a long tab scrolls a screen at a time before the next tab
+        if (!atBottom && e.key !== 'ArrowRight') window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
+        else if (idx < tabs.length - 1) open(tabs[idx + 1].id);
+      } else if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key)) {
         e.preventDefault();
-        if (cur && cur.top < -40) window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' });
-        else go(idx - 1);
-      }
-      else if (e.key === 'Home') { e.preventDefault(); go(0); }
-      else if (e.key === 'End') { e.preventDefault(); go(count - 1); }
-      else if (e.key === 'Escape') stop();
+        if (!atTop && e.key !== 'ArrowLeft') window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' });
+        else if (idx > 0) open(tabs[idx - 1].id);
+      } else if (e.key === 'Escape') stop();
     };
     const fs = () => { if (!document.fullscreenElement) stop(); };
-    // keep the counter right when the viewer scrolls by hand
-    const io = new IntersectionObserver((es) => {
-      const list = sections();
-      es.forEach((x) => { if (x.isIntersecting) setIdx(list.indexOf(x.target as HTMLElement)); });
-    }, { rootMargin: '-45% 0px -50% 0px' });
-    sections().forEach((el) => io.observe(el));
     window.addEventListener('keydown', key);
     document.addEventListener('fullscreenchange', fs);
-    return () => { window.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fs); io.disconnect(); };
-  }, [on, idx, count, go, stop]);
+    return () => { window.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fs); };
+  }, [presenting, idx, tabs, open, stop]);
 
+  const cur = tabs[idx];
   return (
-    <>
-      <button className="btn btn-dark" onClick={start}>▶ Present</button>
-      {on && (
+    <div className="dash">
+      <aside className="dash-side">
+        <div className="dash-brand">
+          {logoUrl && /^https:\/\//.test(logoUrl)
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={logoUrl} alt="" className="dash-logo img" />
+            : <span className="dash-logo">{brand.slice(0, 1).toUpperCase()}</span>}
+          <div><b>{brand}</b>{sub && <span>{sub}</span>}</div>
+        </div>
+        <nav className="dash-nav" aria-label="Report sections">
+          {tabs.map((t) => (
+            <a key={t.id} href={`#${t.id}`} className={t.id === active ? 'on' : undefined} aria-current={t.id === active ? 'page' : undefined}
+              onClick={(e) => { e.preventDefault(); open(t.id); }}>
+              <i aria-hidden>{t.icon}</i>{t.label}
+            </a>
+          ))}
+        </nav>
+        <div className="dash-foot">Prepared by {agency}</div>
+      </aside>
+
+      <div className="dash-main">
+        {banner}
+        <header className="dash-top">
+          <div className="dash-title">
+            <span className="dash-client">{brand}</span>
+            <h1>{cur?.label}</h1>
+            <p>{period}</p>
+          </div>
+          <div className="dash-acts">
+            <MonthPicker months={months} current={current} onChange={onMonthChange} />
+            <button className="btn btn-dark" onClick={start}>▶ Present</button>
+            <button className="btn btn-ghost hide-sm" onClick={() => window.print()}>⬇ PDF</button>
+          </div>
+        </header>
+
+        {tabs.map((t) => (
+          <section key={t.id} id={`panel-${t.id}`} className={`dash-panel${t.id === active ? ' on' : ''}`} aria-label={t.label}>
+            <h2 className="print-title">{t.label}</h2>
+            {t.content}
+          </section>
+        ))}
+
+        <footer className="dash-footer">Prepared by {agency} for {brand} · {period}</footer>
+      </div>
+
+      <nav className="dash-tabbar" aria-label="Report sections">
+        {tabs.slice(0, 6).map((t) => (
+          <a key={t.id} href={`#${t.id}`} className={t.id === active ? 'on' : undefined} onClick={(e) => { e.preventDefault(); open(t.id); }}>
+            <i aria-hidden>{t.icon}</i><span>{t.short ?? t.label}</span>
+          </a>
+        ))}
+      </nav>
+
+      {presenting && (
         <div className="present-bar" role="toolbar" aria-label="Presentation controls">
-          <button onClick={() => go(idx - 1)} disabled={idx === 0} aria-label="Previous">‹</button>
-          <span>{idx + 1} / {count}</span>
-          <button onClick={() => go(idx + 1)} disabled={idx >= count - 1} aria-label="Next">›</button>
+          <button onClick={() => idx > 0 && open(tabs[idx - 1].id)} disabled={idx === 0} aria-label="Previous">‹</button>
+          <span>{cur?.label} · {idx + 1}/{tabs.length}</span>
+          <button onClick={() => idx < tabs.length - 1 && open(tabs[idx + 1].id)} disabled={idx >= tabs.length - 1} aria-label="Next">›</button>
           <button className="present-exit" onClick={stop}>Exit</button>
         </div>
       )}
-    </>
-  );
-}
-
-/**
- * Section menu that stays at the top of the screen. It marks the section on screen,
- * and once the page header has scrolled away it shows the client name and a way back up.
- */
-export function StickyNav({ title, items }: { title: string; items: { id: string; label: string }[] }) {
-  const [active, setActive] = useState(items[0]?.id ?? '');
-  const [scrolled, setScrolled] = useState(false);
-  const ids = items.map((i) => i.id).join(',');
-  useEffect(() => {
-    const els = ids.split(',').map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
-    const onScroll = () => {
-      setScrolled(window.scrollY > 160);
-      // the last section whose top has passed the line just under the menu
-      let cur = els[0]?.id ?? '';
-      for (const el of els) if (el.getBoundingClientRect().top <= 90) cur = el.id;
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = els[els.length - 1]?.id ?? cur;
-      setActive(cur);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
-  }, [ids]);
-  // keep the active pill in view on narrow screens
-  useEffect(() => {
-    document.querySelector(`.nav a[data-id="${active}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [active]);
-  const go = (e: React.MouseEvent, id: string) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    e.preventDefault();
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    history.replaceState(null, '', `${location.pathname}${location.search}#${id}`);
-  };
-  return (
-    <nav className={`nav${scrolled ? ' is-scrolled' : ''}`} aria-label="Sections">
-      <div className="nav-inner">
-        <span className="nav-id">{title}</span>
-        <div className="nav-links">
-          {items.map((i) => (
-            <a key={i.id} href={`#${i.id}`} data-id={i.id} className={active === i.id ? 'on' : undefined} aria-current={active === i.id ? 'true' : undefined} onClick={(e) => go(e, i.id)}>{i.label}</a>
-          ))}
-        </div>
-        <button type="button" className="nav-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Back to top">↑ Top</button>
-      </div>
-    </nav>
+    </div>
   );
 }
 
@@ -183,11 +189,11 @@ export function TrendChart({ data }: { data: Point[] }) {
         ))}
       </div>
       <div className="chart-box" style={{ marginTop: 14 }}>
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 720, height: 280 }}>
           <LineChart data={data} margin={{ top: 16, right: 24, bottom: 4, left: 4 }}>
-            <CartesianGrid stroke="#e8e6dc" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#73726c' }} tickLine={false} axisLine={{ stroke: '#d9d6c9' }} padding={{ left: 30, right: 30 }} />
-            <YAxis tick={{ fontSize: 12, fill: '#73726c' }} tickLine={false} axisLine={false} width={56} reversed={!!s.lowerIsBetter}
+            <CartesianGrid stroke="#eceef1" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#6b7079' }} tickLine={false} axisLine={{ stroke: '#e1e4e8' }} padding={{ left: 30, right: 30 }} />
+            <YAxis tick={{ fontSize: 12, fill: '#6b7079' }} tickLine={false} axisLine={false} width={56} reversed={!!s.lowerIsBetter}
               tickFormatter={(v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : String(v))} domain={s.lowerIsBetter ? ['dataMin - 1', 'dataMax + 1'] : [0, 'auto']} />
             <Tooltip content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
@@ -201,7 +207,7 @@ export function TrendChart({ data }: { data: Point[] }) {
               );
             }} />
             <Line type="linear" isAnimationActive={false} dataKey={key} stroke="#257de0" strokeWidth={2.5} dot={{ r: 5, fill: '#257de0' }} activeDot={{ r: 7 }} connectNulls
-              label={{ position: 'top', fontSize: 12, fill: '#1f1e1d', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
+              label={{ position: 'top', fontSize: 12, fill: '#14161a', formatter: (v: unknown) => (v == null ? '' : s.key === 'avg_position' ? Number(v).toFixed(1) : n0(Number(v))) }} />
           </LineChart>
         </ResponsiveContainer>
       </div>
