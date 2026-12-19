@@ -30,5 +30,5 @@ export default async function Preview({ params, searchParams }: { params: Promis
       <a href={`/admin/clients/${id}`}>Back to admin</a>
     </div>
   );
-  return <ReportView client={data.client} months={data.months} m={m} banner={banner} />;
+  return <ReportView client={data.client} months={data.months} m={m} banner={banner} assets={data.assets} fileBase={`/r/${data.client.shareToken}/file`} />;
 }

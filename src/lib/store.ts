@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
 import type { Client, MonthlyReport } from './types';
@@ -26,12 +26,29 @@ export interface StoredReport {
   data: MonthlyReport;
 }
 
+export type AssetKind = 'image' | 'pdf';
+export type AssetSource = 'gsc' | 'ga' | 'clarity' | 'other' | 'pdf';
+export interface AssetMeta {
+  id: string;
+  clientId: string;
+  month: string;
+  kind: AssetKind;
+  source: AssetSource;
+  title: string;
+  mime: string;
+  size: number;
+  sort: number;
+}
+export interface NewAsset extends Omit<AssetMeta, 'id' | 'size'> { data: Buffer }
+
 export interface ReportMeta extends Omit<StoredReport, 'data'> {}
 
 export interface ClientWithMonths {
   client: Client;
   /** published months, oldest first */
   months: MonthlyReport[];
+  /** screenshots and PDFs of those months */
+  assets: AssetMeta[];
 }
 
 export const newShareToken = (name: string) =>
@@ -49,7 +66,18 @@ interface Backend {
   upsertReport(r: StoredReport): Promise<void>;
   setStatus(clientId: string, month: string, status: ReportStatus): Promise<void>;
   deleteReport(clientId: string, month: string): Promise<void>;
+  listAssets(clientId: string): Promise<AssetMeta[]>;
+  getAsset(id: string): Promise<(AssetMeta & { data: Buffer }) | null>;
+  /** replaces every asset of this kind for the month */
+  replaceAssets(clientId: string, month: string, kind: AssetKind, assets: NewAsset[]): Promise<void>;
+  deleteAssets(clientId: string, month: string): Promise<void>;
+  putChunk(uploadId: string, idx: number, data: Buffer): Promise<void>;
+  /** joins the chunks of an upload and removes them */
+  takeUpload(uploadId: string): Promise<Buffer | null>;
 }
+
+const CHUNK = 2 * 1024 * 1024;
+const split = (b: Buffer) => { const out: Buffer[] = []; for (let i = 0; i < b.length; i += CHUNK) out.push(b.subarray(i, i + CHUNK)); return out.length ? out : [Buffer.alloc(0)]; };
 
 // ---------------------------------------------------------------- MySQL
 type Row = RowDataPacket & Record<string, unknown>;
@@ -76,6 +104,34 @@ CREATE TABLE IF NOT EXISTS clients (
   PRIMARY KEY (client_id, month),
   KEY reports_client_status (client_id, status),
   CONSTRAINT reports_client FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS report_assets (
+  id          CHAR(36)     NOT NULL PRIMARY KEY,
+  client_id   CHAR(36)     NOT NULL,
+  month       CHAR(7)      NOT NULL,
+  kind        VARCHAR(10)  NOT NULL,          -- image | pdf
+  source      VARCHAR(10)  NOT NULL,          -- gsc | ga | clarity | other | pdf
+  title       VARCHAR(200) NOT NULL DEFAULT '',
+  mime        VARCHAR(60)  NOT NULL,
+  size        INT          NOT NULL DEFAULT 0,
+  sort        INT          NOT NULL DEFAULT 0,
+  created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY report_assets_month (client_id, month),
+  CONSTRAINT report_assets_client FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS asset_chunks (
+  asset_id CHAR(36)  NOT NULL,
+  idx      INT       NOT NULL,
+  data     LONGBLOB  NOT NULL,                -- 2 MB pieces (keeps every row small)
+  PRIMARY KEY (asset_id, idx),
+  CONSTRAINT asset_chunks_asset FOREIGN KEY (asset_id) REFERENCES report_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS upload_chunks (
+  upload_id  CHAR(36)  NOT NULL,
+  idx        INT       NOT NULL,
+  data       LONGBLOB  NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (upload_id, idx)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
@@ -134,11 +190,48 @@ class MysqlBackend implements Backend {
     );
   }
   async setStatus(clientId: string, month: string, status: ReportStatus) { await this.exec('UPDATE reports SET status = ? WHERE client_id = ? AND month = ?', [status, clientId, month]); }
-  async deleteReport(clientId: string, month: string) { await this.exec('DELETE FROM reports WHERE client_id = ? AND month = ?', [clientId, month]); }
+  async deleteReport(clientId: string, month: string) {
+    await this.exec('DELETE FROM reports WHERE client_id = ? AND month = ?', [clientId, month]);
+    await this.deleteAssets(clientId, month);
+  }
+  private static toAsset(r: Row): AssetMeta {
+    return { id: String(r.id), clientId: String(r.client_id), month: String(r.month), kind: r.kind as AssetKind, source: r.source as AssetSource, title: String(r.title ?? ''), mime: String(r.mime), size: Number(r.size ?? 0), sort: Number(r.sort ?? 0) };
+  }
+  async listAssets(clientId: string) {
+    return (await this.rows('SELECT id, client_id, month, kind, source, title, mime, size, sort FROM report_assets WHERE client_id = ? ORDER BY month, sort', [clientId])).map(MysqlBackend.toAsset);
+  }
+  async getAsset(id: string) {
+    const [r] = await this.rows('SELECT * FROM report_assets WHERE id = ?', [id]);
+    if (!r) return null;
+    const parts = await this.rows('SELECT data FROM asset_chunks WHERE asset_id = ? ORDER BY idx', [id]);
+    return { ...MysqlBackend.toAsset(r), data: Buffer.concat(parts.map((p) => p.data as Buffer)) };
+  }
+  async replaceAssets(clientId: string, month: string, kind: AssetKind, assets: NewAsset[]) {
+    await this.exec('DELETE FROM report_assets WHERE client_id = ? AND month = ? AND kind = ?', [clientId, month, kind]);
+    for (const a of assets) {
+      const id = randomUUID();
+      await this.exec('INSERT INTO report_assets (id, client_id, month, kind, source, title, mime, size, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, clientId, month, a.kind, a.source, a.title.slice(0, 200), a.mime, a.data.length, a.sort]);
+      let i = 0;
+      for (const part of split(a.data)) await this.pool.query('INSERT INTO asset_chunks (asset_id, idx, data) VALUES (?, ?, ?)', [id, i++, part]);
+    }
+  }
+  async deleteAssets(clientId: string, month: string) { await this.exec('DELETE FROM report_assets WHERE client_id = ? AND month = ?', [clientId, month]); }
+  async putChunk(uploadId: string, idx: number, data: Buffer) {
+    if (idx === 0) await this.exec('DELETE FROM upload_chunks WHERE created_at < (CURRENT_TIMESTAMP - INTERVAL 1 DAY)');
+    await this.ensureSchema();
+    await this.pool.query('REPLACE INTO upload_chunks (upload_id, idx, data) VALUES (?, ?, ?)', [uploadId, idx, data]);
+  }
+  async takeUpload(uploadId: string) {
+    const parts = await this.rows('SELECT idx, data FROM upload_chunks WHERE upload_id = ? ORDER BY idx', [uploadId]);
+    await this.exec('DELETE FROM upload_chunks WHERE upload_id = ?', [uploadId]);
+    if (!parts.length || parts.some((p, i) => Number(p.idx) !== i)) return null;
+    return Buffer.concat(parts.map((p) => p.data as Buffer));
+  }
 }
 
 // ---------------------------------------------------------------- Local JSON file
-interface LocalDb { clients: Client[]; reports: StoredReport[] }
+interface LocalDb { clients: Client[]; reports: StoredReport[]; assets?: AssetMeta[] }
 
 class LocalBackend implements Backend {
   private file = join(process.cwd(), 'data', 'local', 'db.json');
@@ -173,7 +266,7 @@ class LocalBackend implements Backend {
     db.clients = db.clients.map((c) => (c.id === id ? { ...c, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) } : c));
     this.write(db);
   }
-  async deleteClient(id: string) { const db = this.read(); db.clients = db.clients.filter((c) => c.id !== id); db.reports = db.reports.filter((r) => r.clientId !== id); this.write(db); }
+  async deleteClient(id: string) { const db = this.read(); db.assets = (db.assets ?? []).filter((a) => a.clientId !== id); db.clients = db.clients.filter((c) => c.id !== id); db.reports = db.reports.filter((r) => r.clientId !== id); this.write(db); }
   async listReports(clientId: string, opts: { publishedOnly?: boolean; withData?: boolean } = {}) {
     return this.read().reports
       .filter((r) => r.clientId === clientId && (!opts.publishedOnly || r.status === 'published'))
@@ -191,7 +284,42 @@ class LocalBackend implements Backend {
     db.reports.forEach((r) => { if (r.clientId === clientId && r.month === month) r.status = status; });
     this.write(db);
   }
-  async deleteReport(clientId: string, month: string) { const db = this.read(); db.reports = db.reports.filter((r) => !(r.clientId === clientId && r.month === month)); this.write(db); }
+  async deleteReport(clientId: string, month: string) {
+    const db = this.read(); db.reports = db.reports.filter((r) => !(r.clientId === clientId && r.month === month)); this.write(db);
+    await this.deleteAssets(clientId, month);
+  }
+  private dir(sub: string) { const d = join(process.cwd(), 'data', 'local', sub); mkdirSync(d, { recursive: true }); return d; }
+  async listAssets(clientId: string) {
+    return (this.read().assets ?? []).filter((a) => a.clientId === clientId).sort((a, b) => a.month.localeCompare(b.month) || a.sort - b.sort);
+  }
+  async getAsset(id: string) {
+    const a = (this.read().assets ?? []).find((x) => x.id === id);
+    const f = a && join(this.dir('assets'), a.id);
+    return a && f && existsSync(f) ? { ...a, data: readFileSync(f) } : null;
+  }
+  async replaceAssets(clientId: string, month: string, kind: AssetKind, assets: NewAsset[]) {
+    const db = this.read();
+    const keep = (db.assets ?? []).filter((a) => !(a.clientId === clientId && a.month === month && a.kind === kind));
+    for (const a of (db.assets ?? []).filter((x) => !keep.includes(x))) rmSync(join(this.dir('assets'), a.id), { force: true });
+    for (const { data, ...a } of assets) {
+      const id = randomUUID();
+      writeFileSync(join(this.dir('assets'), id), data);
+      keep.push({ ...a, id, size: data.length });
+    }
+    db.assets = keep; this.write(db);
+  }
+  async deleteAssets(clientId: string, month: string) {
+    const db = this.read();
+    for (const a of (db.assets ?? []).filter((x) => x.clientId === clientId && x.month === month)) rmSync(join(this.dir('assets'), a.id), { force: true });
+    db.assets = (db.assets ?? []).filter((x) => !(x.clientId === clientId && x.month === month)); this.write(db);
+  }
+  async putChunk(uploadId: string, idx: number, data: Buffer) { writeFileSync(join(this.dir('uploads'), `${uploadId}.${idx}`), data); }
+  async takeUpload(uploadId: string) {
+    const d = this.dir('uploads');
+    const parts: Buffer[] = [];
+    for (let i = 0; existsSync(join(d, `${uploadId}.${i}`)); i++) { parts.push(readFileSync(join(d, `${uploadId}.${i}`))); rmSync(join(d, `${uploadId}.${i}`)); }
+    return parts.length ? Buffer.concat(parts) : null;
+  }
 }
 
 let backend: Backend | null = null;
@@ -226,15 +354,17 @@ export async function getByShareToken(token: string): Promise<ClientWithMonths |
   const client = await db().getClientByToken(token);
   if (!client) return null;
   const reports = await db().listReports(client.id, { publishedOnly: true, withData: true });
-  return { client, months: reports.map((r) => r.data) };
+  const live = new Set(reports.map((r) => r.month));
+  const assets = reports.length ? (await db().listAssets(client.id)).filter((a) => live.has(a.month)) : [];
+  return { client, months: reports.map((r) => r.data), assets };
 }
 
 /** All months (drafts included) for the admin preview. */
-export async function getForPreview(clientId: string): Promise<{ client: Client; months: MonthlyReport[]; drafts: string[] } | null> {
+export async function getForPreview(clientId: string): Promise<{ client: Client; months: MonthlyReport[]; drafts: string[]; assets: AssetMeta[] } | null> {
   const client = await db().getClient(clientId);
   if (!client) return null;
   const reports = await db().listReports(clientId, { withData: true });
-  return { client, months: reports.map((r) => r.data), drafts: reports.filter((r) => r.status === 'draft').map((r) => r.month) };
+  return { client, months: reports.map((r) => r.data), drafts: reports.filter((r) => r.status === 'draft').map((r) => r.month), assets: await db().listAssets(clientId) };
 }
 
 export const listClients = () => db().listClients();
@@ -261,3 +391,20 @@ export const saveDraft = (r: Omit<StoredReport, 'status' | 'uploadedAt'>) => db(
 export const publishReport = (clientId: string, month: string) => db().setStatus(clientId, month, 'published');
 export const unpublishReport = (clientId: string, month: string) => db().setStatus(clientId, month, 'draft');
 export const deleteReport = (clientId: string, month: string) => db().deleteReport(clientId, month);
+
+export const listAssets = (clientId: string) => db().listAssets(clientId);
+export const replaceAssets = (clientId: string, month: string, kind: AssetKind, assets: NewAsset[]) => db().replaceAssets(clientId, month, kind, assets);
+export const putUploadChunk = (uploadId: string, idx: number, data: Buffer) => db().putChunk(uploadId, idx, data);
+export const takeUpload = (uploadId: string) => db().takeUpload(uploadId);
+
+/** A file for the client link: only when it belongs to this link's client and its month is live (or the viewer is on the team). */
+export async function getAssetForLink(token: string, id: string, isAdmin: boolean) {
+  if (!token || token.length < 8 || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const client = await db().getClientByToken(token);
+  if (!client) return null;
+  const a = await db().getAsset(id);
+  if (!a || a.clientId !== client.id) return null;
+  const rep = await db().getReport(client.id, a.month);
+  if (!rep || (rep.status !== 'published' && !isAdmin)) return null;
+  return a;
+}

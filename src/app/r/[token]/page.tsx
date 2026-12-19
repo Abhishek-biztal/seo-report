@@ -27,5 +27,5 @@ export default async function ReportPage({ params, searchParams }: Props) {
       </main>
     );
   }
-  return <ReportView client={data.client} months={data.months} m={m} />;
+  return <ReportView client={data.client} months={data.months} m={m} assets={data.assets} fileBase={`/r/${token}/file`} />;
 }

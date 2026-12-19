@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { listClients, listReportMeta, usingDatabase } from '@/lib/store';
 import { monthLabel } from '@/lib/analytics';
-import { createClientAction, siteUrl } from './actions';
-import { CopyLink } from './AdminClient';
+import { siteUrl } from './actions';
+import { AddClientButton, CopyLink } from './AdminClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export default async function AdminHome() {
           <h1>Clients</h1>
           <p>Upload each month’s report, check it, publish it, and share the client’s link.</p>
         </div>
-        <a href="#add" className="a-btn a-btn-primary">+ Add client</a>
+        <AddClientButton />
       </div>
 
       <div className="a-stats">
@@ -36,7 +36,8 @@ export default async function AdminHome() {
       {clients.length === 0 ? (
         <div className="a-empty">
           <div className="a-empty-title">No clients yet</div>
-          <p>Add your first client below. Each client gets one private link that always shows their latest reports.</p>
+          <p>Add your first client. Each client gets one private link that always shows their latest reports.</p>
+          <AddClientButton label="+ Add your first client" />
         </div>
       ) : (
         <div className="a-cards">
@@ -68,14 +69,6 @@ export default async function AdminHome() {
         </div>
       )}
 
-      <section className="a-card a-add" id="add">
-        <h2>Add a client</h2>
-        <form action={createClientAction} className="a-form-row">
-          <label className="a-field"><span>Client name</span><input className="a-input" name="name" placeholder="e.g. Grafdoer" required /></label>
-          <label className="a-field"><span>Website</span><input className="a-input" name="website" placeholder="grafdoer.com" /></label>
-          <button className="a-btn a-btn-primary" type="submit">Add client</button>
-        </form>
-      </section>
     </main>
   );
 }

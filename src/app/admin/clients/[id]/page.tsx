@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getClient, listReportMeta } from '@/lib/store';
 import { monthLabel } from '@/lib/analytics';
 import {
-  deleteClientAction, deleteReportAction, publishAction, rotateTokenAction, siteUrl, unpublishAction, updateClientAction, uploadAction,
+  deleteClientAction, deleteReportAction, publishAction, rotateTokenAction, siteUrl, unpublishAction, updateClientAction,
 } from '../../actions';
 import { ActionButton, CopyLink, UploadForm } from '../../AdminClient';
 
@@ -46,7 +46,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
                 <p>Upload the Excel. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
               </div>
             </div>
-            <UploadForm action={uploadAction.bind(null, id)} clientId={id} shareUrl={shareUrl} />
+            <UploadForm clientId={id} shareUrl={shareUrl} />
           </section>
 
           <section className="a-card">

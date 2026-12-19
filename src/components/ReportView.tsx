@@ -8,8 +8,16 @@ import { Bars, Card, type Segment } from '@/components/ui';
 import { BacklinkTable, DashboardShell, KeywordTable, TrackedTable, TrendChart, type TabDef } from '@/components/interactive';
 import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
 import { AGENCY } from '@/lib/agency';
+import type { AssetMeta } from '@/lib/store';
 
 /** Plain-language names and one-line explanations, so a client needs no SEO vocabulary. */
+const SHOT_GROUPS: { id: AssetMeta['source']; label: string; note: string }[] = [
+  { id: 'gsc', label: 'Google Search Console', note: 'Google search' },
+  { id: 'ga', label: 'Google Analytics', note: 'Website visitors' },
+  { id: 'clarity', label: 'Microsoft Clarity', note: 'What visitors do on the site' },
+  { id: 'other', label: 'More screenshots', note: '' },
+];
+
 const PLAIN: Record<string, { label: string; help: string }> = {
   impressions: { label: 'Seen on Google', help: 'Times your website appeared in Google search results.' },
   clicks: { label: 'Visits from Google', help: 'Times someone clicked from Google to your website.' },
@@ -113,7 +121,7 @@ function Donut({ segments, center, centerSub, unit }: { segments: Segment[]; cen
   );
 }
 
-export function ReportView({ client, months, m, banner, onMonthChange }: { client: Client; months: MonthlyReport[]; m?: string; banner?: React.ReactNode; onMonthChange?: (month: string) => void }) {
+export function ReportView({ client, months, m, banner, onMonthChange, assets = [], fileBase = '' }: { client: Client; months: MonthlyReport[]; m?: string; banner?: React.ReactNode; onMonthChange?: (month: string) => void; assets?: AssetMeta[]; fileBase?: string }) {
   const idx = Math.max(0, months.findIndex((r) => r.info.reportMonth === m));
   const curIdx = m && months.some((r) => r.info.reportMonth === m) ? idx : months.length - 1;
   const r = months[curIdx];
@@ -554,21 +562,49 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
     </div>
   ) });
 
-  // HELP
-  tabs.push({ id: 'help', label: 'Words explained', short: 'Help', icon: '?', content: (
-    <div className="card glossary">
-      <dl>
-        <div><dt>Seen on Google</dt><dd>Each time your website shows up in someone’s Google results, even without a click.</dd></div>
-        <div><dt>Visits from Google</dt><dd>Each time someone clicks your website in Google.</dd></div>
-        <div><dt>Click rate</dt><dd>Visits ÷ times seen. 1% = 1 in 100 people clicked.</dd></div>
-        <div><dt>Position</dt><dd>Your place in Google’s list. 1–10 is page 1, 11–20 page 2. Lower is better.</dd></div>
-        <div><dt>Google AI answers</dt><dd>The AI summary Google shows at the top of some searches.</dd></div>
-        <div><dt>Search terms</dt><dd>The words people typed into Google before seeing your website.</dd></div>
-        <div><dt>Enquiries</dt><dd>Contact form, quote request, WhatsApp or call from your website.</dd></div>
-        <div><dt>Links</dt><dd>Links to your website from other websites. Google treats them like recommendations.</dd></div>
-      </dl>
-    </div>
-  ) });
+  // SCREENSHOTS (GSC, GA, Clarity) from the Excel file
+  const monthAssets = assets.filter((x) => x.month === r.info.reportMonth);
+  const shots = monthAssets.filter((x) => x.kind === 'image');
+  const pdf = monthAssets.find((x) => x.kind === 'pdf');
+  const fileUrl = (id: string) => `${fileBase}/${id}`;
+  if (shots.length) {
+    const groups = SHOT_GROUPS.map((g) => ({ ...g, items: shots.filter((x) => x.source === g.id) })).filter((g) => g.items.length);
+    tabs.push({ id: 'screens', label: 'GSC, GA & Clarity', short: 'Screens', icon: '▣', content: (
+      <div className="stack">
+        <div className="shot-jump">
+          {groups.map((g) => <a key={g.id} href={`#shots-${g.id}`}><i className={`src-dot src-${g.id}`} />{g.label}<b>{g.items.length}</b></a>)}
+        </div>
+        {groups.map((g) => (
+          <section key={g.id} id={`shots-${g.id}`} className="shot-group">
+            <div className="shot-head"><i className={`src-dot src-${g.id}`} /><b>{g.label}</b><span>{g.note}</span></div>
+            <div className="shots">
+              {g.items.map((x, i) => (
+                <a key={x.id} className="card shot" href={fileUrl(x.id)} target="_blank" rel="noopener noreferrer" title="Open full size">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={fileUrl(x.id)} alt={`${g.label} screenshot ${i + 1}`} loading="lazy" decoding="async" />
+                  <span className="shot-cap">{x.title}{g.items.length > 1 ? ` · ${i + 1}` : ''}<em>Open ↗</em></span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    ) });
+  }
+  // PDF report
+  if (pdf) {
+    tabs.push({ id: 'pdf', label: 'PDF report', short: 'PDF', icon: '⎙', content: (
+      <div className="card pdf-card">
+        <div className="ch"><b>{pdf.title || 'Report'}</b><span>{pdf.size >= 1024 * 1024 ? `${(pdf.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(pdf.size / 1024))} KB`}</span></div>
+        <div className="pdf-acts">
+          <a className="btn btn-dark" href={fileUrl(pdf.id)} target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
+          <a className="btn" href={`${fileUrl(pdf.id)}?download`}>⬇ Download</a>
+        </div>
+        <iframe className="pdf-frame" src={`${fileUrl(pdf.id)}#view=FitH`} title={pdf.title || 'PDF report'} />
+        <p className="pdf-print">The PDF report is attached on the online report.</p>
+      </div>
+    ) });
+  }
 
   const site = client.website ? client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : undefined;
   const period = [monthLabel(r.info.reportMonth), r.info.periodStart && r.info.periodEnd ? `${fmtDate(r.info.periodStart)} – ${fmtDate(r.info.periodEnd)}` : null, `vs ${before}`].filter(Boolean).join(' · ');
@@ -576,7 +612,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
     <Suspense>
       <DashboardShell brand={client.name} sub={site} logoUrl={client.logoUrl} agency={r.info.preparedBy || AGENCY} period={period}
         months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} current={r.info.reportMonth}
-        onMonthChange={onMonthChange} tabs={tabs} banner={banner} />
+        onMonthChange={onMonthChange} tabs={r.info.pdfOnly ? tabs.filter((t) => t.id === 'pdf' || t.id === 'screens') : tabs} banner={banner} />
     </Suspense>
   );
 }

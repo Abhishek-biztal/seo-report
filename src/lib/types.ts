@@ -50,6 +50,8 @@ export interface ReportInfo {
   periodDays: number | null;
   preparedBy: string;
   summary: string;
+  /** month uploaded as a PDF only (no Excel numbers) */
+  pdfOnly?: boolean;
 }
 
 export interface KeywordRow { query: string; clicks: number; impressions: number; ctr: number; position: number }

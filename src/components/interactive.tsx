@@ -38,6 +38,8 @@ const ICON_PATHS: Record<string, string> = {
   rankings: 'M5 20V12M12 20V5M19 20v-8M3 20h18',
   enquiries: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
   links: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  screens: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6M15.5 9.5v.1',
+  pdf: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4',
   help: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
 };
 function TabIcon({ id, fallback }: { id: string; fallback: string }) {
@@ -62,7 +64,9 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
   months: { value: string; label: string }[]; current: string; onMonthChange?: (m: string) => void;
   tabs: TabDef[]; banner?: React.ReactNode;
 }) {
-  const [active, setActive] = useState(tabs[0]?.id ?? '');
+  const [picked, setActive] = useState(tabs[0]?.id ?? '');
+  // a month without the chosen tab (e.g. a PDF-only month) falls back to its first tab
+  const active = tabs.some((t) => t.id === picked) ? picked : (tabs[0]?.id ?? '');
   const [presenting, setPresenting] = useState(false);
   const idx = Math.max(0, tabs.findIndex((t) => t.id === active));
 
@@ -133,14 +137,14 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
             </a>
           ))}
         </nav>
-        <div className="dash-foot">
-          <span>Report prepared by</span>
-          <div className="dash-agency">
+        <a className="dash-foot" href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer" title="Visit biztalbox.com">
+          <span className="dash-agency">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/biztal-logo.png" alt={agency} width={120} height={53} />
-          </div>
-          <b>{agency}</b>
-        </div>
+            <img src="/biztal-logo.png" alt="biztal" width={58} height={26} />
+          </span>
+          <span className="dash-agency-t"><small>Prepared by</small><b>{agency}</b></span>
+          <span className="dash-agency-go" aria-hidden>↗</span>
+        </a>
       </aside>
 
       <div className="dash-main">
@@ -168,12 +172,12 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
         <footer className="dash-footer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/biztal-logo.png" alt="" width={54} height={24} />
-          <span>Prepared by <b>{agency}</b> for {brand} · {period}</span>
+          <span>Prepared by <a href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer"><b>{agency}</b></a> for {brand} · {period}</span>
         </footer>
       </div>
 
       <nav className="dash-tabbar" aria-label="Report sections">
-        {tabs.slice(0, 6).map((t) => (
+        {tabs.map((t) => (
           <a key={t.id} href={`#${t.id}`} className={t.id === active ? 'on' : undefined} onClick={(e) => { e.preventDefault(); open(t.id); }}>
             <TabIcon id={t.id} fallback={t.icon} /><span>{t.short ?? t.label}</span>
           </a>
