@@ -133,7 +133,7 @@ export function ScatterChart({ rows }: { rows: KeywordRow[] }) {
   const [ref, W0] = useWidth<HTMLDivElement>();
   const { box, show, hide, el } = useTip();
   const W = Math.max(300, W0 || 720), H = 330, m = { t: 26, r: 14, b: 38, l: 48 };
-  const data = rows.filter((r) => r.impressions > 0 && r.position > 0);
+  const data = rows.filter((r): r is KeywordRow & { position: number } => r.impressions > 0 && r.position != null && r.position > 0);
   const xMax = Math.min(60, Math.max(20, ...data.map((r) => r.position)));
   const yMinRaw = Math.max(1, Math.min(...data.map((r) => r.impressions)));
   const yMaxRaw = Math.max(10, ...data.map((r) => r.impressions));

@@ -59,6 +59,32 @@ export interface TabDef { id: string; label: string; short?: string; icon: strin
  * the month picker, Present and PDF, and one panel per tab. Present mode walks the tabs
  * like slides. Printing shows every tab, one after another.
  */
+/** Day / night switch for the client dashboard; the choice is kept in this browser. */
+export const THEME_KEY = 'report-theme';
+function ThemeToggle() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    const on = saved ? saved === 'dark' : false;
+    setDark(on);
+    document.documentElement.dataset.theme = on ? 'dark' : 'light';
+    // leaving the dashboard (e.g. to admin) goes back to the normal look
+    return () => { delete document.documentElement.dataset.theme; };
+  }, []);
+  const flip = () => {
+    const on = !dark;
+    setDark(on);
+    document.documentElement.dataset.theme = on ? 'dark' : 'light';
+    try { localStorage.setItem(THEME_KEY, on ? 'dark' : 'light'); } catch { /* private mode */ }
+  };
+  return (
+    <button type="button" className="btn btn-ghost theme-btn" onClick={flip} aria-pressed={dark}
+      title={dark ? 'Switch to day mode' : 'Switch to night mode'} aria-label={dark ? 'Switch to day mode' : 'Switch to night mode'}>
+      {dark ? '☀' : '☾'}
+    </button>
+  );
+}
+
 export function DashboardShell({ brand, sub, logoUrl, agency, period, months, current, onMonthChange, tabs, banner }: {
   brand: string; sub?: string; logoUrl?: string | null; agency: string; period: string;
   months: { value: string; label: string }[]; current: string; onMonthChange?: (m: string) => void;
@@ -155,6 +181,7 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
           </div>
           <div className="dash-acts">
             <MonthPicker months={months} current={current} onChange={onMonthChange} />
+            <ThemeToggle />
             <button className="btn btn-dark" onClick={start}>▶ Present</button>
             <button className="btn btn-ghost hide-sm" onClick={() => window.print()}>⬇ PDF</button>
           </div>
@@ -169,7 +196,9 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
 
         <footer className="dash-footer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/biztal-logo.png" alt="" width={54} height={24} />
+          <img src="/biztal-logo.png" alt="" width={54} height={24} className="logo-day" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/biztal-logo-white.png" alt="" width={54} height={23} className="logo-night" />
           <span>Prepared by <a href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer"><b className="gothic">{agency}</b></a> for {brand} · {period}</span>
         </footer>
       </div>
@@ -290,7 +319,7 @@ export function KeywordTable({ rows }: { rows: KeywordRow[] }) {
           <thead><tr>{th('query', 'Search term', false, 1)}{th('clicks', 'Visits', true)}{th('impressions', 'Seen', true)}{th('ctr', 'Click rate %', true)}{th('position', 'Position', true, 1)}</tr></thead>
           <tbody>
             {sorted.slice(0, limit).map((r) => (
-              <tr key={r.query}><td>{r.query}</td><td className="r">{n0(r.clicks)}</td><td className="r">{n0(r.impressions)}</td><td className="r">{r.ctr.toFixed(2)}</td><td className="r">{r.position.toFixed(1)}</td></tr>
+              <tr key={r.query}><td>{r.query}</td><td className="r">{n0(r.clicks)}</td><td className="r">{n0(r.impressions)}</td><td className="r">{r.ctr.toFixed(2)}</td><td className="r">{r.position == null ? '—' : r.position.toFixed(1)}</td></tr>
             ))}
           </tbody>
         </table>

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { SESSION_COOKIE, verifySession } from '@/lib/auth';
 import { parseReport } from '@/lib/parseReport';
+import { parsePdfReport } from '@/lib/parsePdf';
 import * as store from '@/lib/store';
 import { extractImages } from '@/lib/images';
 import type { ParseIssue } from '@/lib/types';
@@ -122,7 +123,7 @@ async function brandMismatch(client: { id: string; name: string; website: string
   if (nameOk === false && siteOk !== true) return `This file is for ${label}, not ${client.name}. Upload it to the right client, or fix the brand name and website in the “Report Info” sheet.`;
   if (siteOk === false && nameOk !== true) return `This file is for the website ${site}, but ${client.name} is ${mySite}. Upload it to the right client, or fix the website in the “Report Info” sheet.`;
   // the file name names another client (e.g. "Woodver December SEO Report.xlsx" uploaded to Grafdoer)
-  const fn = normName(fileName.replace(/\.xlsx$/i, ''));
+  const fn = normName(fileName.replace(/\.(xlsx|pdf)$/i, ''));
   if (!fn.includes(normName(client.name))) {
     const other = (await store.listClients()).find((c) => c.id !== client.id && normName(c.name).length >= 4 && fn.includes(normName(c.name)));
     if (other && nameOk !== true && siteOk !== true) return `The file name says ${other.name}, but you are uploading to ${client.name}. Upload it to ${other.name} instead.`;
@@ -147,12 +148,13 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     const isPdf = buf.subarray(0, 1024).toString('latin1').includes('%PDF-');
     const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
 
-    if (isPdf) return { ...fail('PDF reports are no longer used. Upload the Excel file, and add screenshots in the Screenshots boxes.', at), fileName };
-    if (!isZip || /\.(xls|ods|csv|numbers)$/i.test(fileName)) {
+    if (!isPdf && (!isZip || /\.(xls|ods|csv|numbers)$/i.test(fileName))) {
       return { ...fail('Upload an Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx).', at), fileName };
     }
 
-    const res = await parseReport(buf, { month: monthField, clientName: client.name });
+    const res = isPdf
+      ? await parsePdfReport(buf, { month: monthField, clientName: client.name })
+      : await parseReport(buf, { month: monthField, clientName: client.name });
     if (!res.report) return { ok: false, errors: res.errors, warnings: res.warnings, at, fileName };
     const warnings = [...res.warnings];
     const mismatch = await brandMismatch(client, res.report.info.clientName, res.report.info.website, fileName);
@@ -161,8 +163,9 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     const month = r.info.reportMonth;
     const existing = await store.getReport(clientId, month);
     await store.saveDraft({ clientId, month, fileName, warnings: warnings.length, data: r });
-    const images = await extractImages(buf);
-    await store.replaceAssets(clientId, month, 'image', images.map((im) => ({ clientId, month, kind: 'image', source: im.source, title: im.title, mime: im.mime, sort: im.sort, data: im.data })));
+    // pictures come out of the Excel file only; a PDF leaves the month's pictures as they are
+    const images = isPdf ? [] : await extractImages(buf);
+    if (!isPdf) await store.replaceAssets(clientId, month, 'image', images.map((im) => ({ clientId, month, kind: 'image', source: im.source, title: im.title, mime: im.mime, sort: im.sort, data: im.data })));
     if (opts.publish) await store.publishReport(clientId, month);
     revalidatePath(`/admin/clients/${clientId}`);
     revalidatePath('/admin');
@@ -176,6 +179,7 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
       ['region', r.regions.length],
       ['backlink', r.backlinks.length],
       ['highlight', r.highlights.length],
+      ['other table', r.extras?.length ?? 0],
       ['GSC screenshot', count('gsc')],
       ['GA screenshot', count('ga')],
       ['Clarity screenshot', count('clarity')],

@@ -54,12 +54,14 @@ export interface ReportInfo {
   pdfOnly?: boolean;
 }
 
-export interface KeywordRow { query: string; clicks: number; impressions: number; ctr: number; position: number }
+export interface KeywordRow { query: string; clicks: number; impressions: number; ctr: number; position: Num }
 export interface TrackedRow { keyword: string; targetUrl: string; page: Num; rank: Num; position: Num }
 export interface LeadRow { event: string; sessions: Num; isEnquiry: boolean }
 export interface RegionRow { region: string; sessions: number }
 export interface TopPageRow { page: string; views: Num; activeUsers: Num; bounceRate: Num }
 export interface BacklinkRow { type: string; website: string; link: string }
+/** A table from the file that the dashboard has no special section for; shown as it is in the tab it fits. */
+export interface ExtraTable { title: string; sheet: string; tab: string; headers: string[]; rows: string[][] }
 export interface HighlightRow { type: 'Highlight' | 'Action Plan' | 'Note'; text: string }
 
 export interface MonthlyReport {
@@ -74,6 +76,7 @@ export interface MonthlyReport {
   topPages: TopPageRow[];
   backlinks: BacklinkRow[];
   highlights: HighlightRow[];
+  extras?: ExtraTable[];
 }
 
 export interface ParseIssue {

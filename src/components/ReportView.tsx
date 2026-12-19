@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { BEHAVIOUR_METRICS, SUMMARY_METRICS, type Client, type MonthlyReport } from '@/lib/types';
+import { BEHAVIOUR_METRICS, SUMMARY_METRICS, type Client, type ExtraTable, type MonthlyReport } from '@/lib/types';
 import {
   backlinkStats, enquiries, isEnquiry, fmtCount, fmtDate, fmtInt, fmtPct, fmtUnit, history, keywordMovers, keywordStats,
   lowCtr, monthLabel, positionBuckets, striking, summaryChanges, trackedBands, trackedStats, trackedWithChange, type Change,
@@ -74,6 +74,30 @@ function Tile({ label, value, help, trend, prev, pair, fallback }: { label: stri
 /** One short takeaway line under a chart. */
 function Take({ children }: { children: React.ReactNode }) {
   return <p className="take">{children}</p>;
+}
+
+/** Tables from the file that have no special section: shown as they are, so no data is left out. */
+function ExtraTables({ items }: { items: ExtraTable[] }) {
+  if (!items.length) return null;
+  return (
+    <>
+      {items.map((t, i) => (
+        <div className="card" key={`${t.title}-${i}`}>
+          <div className="ch"><b>{t.title}</b><span>{t.rows.length} row{t.rows.length === 1 ? '' : 's'}</span></div>
+          <div className="twrap">
+            <table className="t">
+              <thead><tr>{t.headers.map((h, j) => <th key={j}>{h}</th>)}</tr></thead>
+              <tbody>{t.rows.map((row, k) => (
+                <tr key={k}>{row.map((c, j) => <td key={j} className={j > 0 && /^[-+]?[\d.,]+\s*[%kKmM]?$/.test(c) ? 'r' : undefined}>
+                  {/^https?:\/\/\S+$/.test(c) ? <a href={c} target="_blank" rel="noopener noreferrer nofollow">{c.replace(/^https?:\/\/(www\.)?/, '')}</a> : c}
+                </td>)}</tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </>
+  );
 }
 
 function More({ label, children }: { label: string; children: React.ReactNode }) {
@@ -161,6 +185,7 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
   const hasVisitors = ['active_users', 'new_users', 'engagement_sec'].some(cur);
   const hasPerf = hasSearch || hasAi || hasImage || hasVisitors;
   const hasKw = r.keywords.length > 0;
+  const hasKwPos = r.keywords.some((k) => k.position != null);
   const hasTracked = r.tracked.length > 0;
   const hasLeads = r.leads.some((l) => l.sessions != null);
   const frustration = ['quick_backs_pct', 'dead_clicks_pct', 'rage_clicks_pct', 'excessive_scroll_pct'].filter((k) => beh(k) != null);
@@ -211,7 +236,7 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
     <>Your website was shown {diffWord(imp, 'times on Google')} than in {before}{clk.abs != null && <>, and got {diffWord(clk, 'visits')}</>}.{' '}
       {imp.pct != null && clk.pct != null && imp.pct > clk.pct + 5 ? 'People see you much more often; better titles and descriptions can turn more of them into visits.' : ''}</>
   ) : null;
-  const near = r.keywords.filter((k) => k.position > 10 && k.position <= 20);
+  const near = r.keywords.filter((k) => k.position != null && k.position > 10 && k.position <= 20);
   const nearSeen = near.reduce((a, k) => a + k.impressions, 0);
   const topNear = [...near].sort((a, b) => b.impressions - a.impressions)[0];
   const page1Share = ks.queries ? Math.round((ks.top10 / ks.queries) * 100) : 0;
@@ -273,7 +298,7 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
     const rest = sorted.slice(n).reduce((a, x) => a + x.value, 0);
     return rest > 0 ? [...head, { label: 'Other', value: rest, color: OTHER }] : head;
   };
-  const rankSegs: Segment[] = hasKw ? [
+  const rankSegs: Segment[] = hasKw && r.keywords.some((k) => k.position != null) ? [
     { label: 'Top 3 on Google', value: buckets[0].queries, color: '#0f4a96', note: `${buckets[0].clicks} visits` },
     { label: 'Rest of page 1 (4–10)', value: buckets[1].queries, color: '#2370cd', note: `${buckets[1].clicks} visits` },
     { label: 'Page 2 (11–20)', value: buckets[2].queries, color: '#519ced', note: `${buckets[2].clicks} visits` },
@@ -454,9 +479,16 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
       <div className="tiles">
         <Tile label="Search terms" value={nb(ks.queries)} help="Different searches (not your brand name) that showed your website." prev={prev ? nb(keywordStats(prev.keywords).queries) : null} />
         <Tile label="Visits from them" value={nb(ks.clicks)} help={`Click rate ${ks.ctr.toFixed(2)}%.`} />
-        <Tile label="On page 1" value={nb(ks.top10)} help={`${nb(ks.top3)} of them in the top 3.`} />
-        <Tile label="On page 2" value={nb(near.length)} help="Positions 11–20: the quickest wins for next month." />
+        {hasKwPos ? <>
+          <Tile label="On page 1" value={nb(ks.top10)} help={`${nb(ks.top3)} of them in the top 3.`} />
+          <Tile label="On page 2" value={nb(near.length)} help="Positions 11–20: the quickest wins for next month." />
+        </> : <>
+          <Tile label="Times seen" value={fmtCount(ks.impressions)} help="How often these searches showed your website." />
+          <Tile label="Click rate" value={`${ks.ctr.toFixed(2)}%`} help="Out of every 100 times seen, how many clicked." />
+        </>}
       </div>
+      {!hasKwPos && <div className="card"><div className="ch"><b>All search terms</b><span>{nb(r.keywords.length)} terms</span></div><KeywordTable rows={r.keywords} /></div>}
+      {hasKwPos && <>
       <div className="card">
         <div className="ch"><b>Every search term on one map</b><span>hover a dot</span></div>
         <ScatterChart rows={r.keywords} />
@@ -482,18 +514,19 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
           <div className="ch"><b>Next targets</b><span>positions 8–20</span></div>
           <div className="twrap" style={{ maxHeight: 320 }}>
             <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Visits</th><th className="r">Pos.</th></tr></thead>
-              <tbody>{striking(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.clicks}</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
+              <tbody>{striking(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.clicks}</td><td className="r">{x.position?.toFixed(1) ?? '—'}</td></tr>)}</tbody></table>
           </div>
         </div>
         <div className="card">
           <div className="ch"><b>Seen a lot, few clicks</b><span>top 5, low click rate</span></div>
           <div className="twrap" style={{ maxHeight: 320 }}>
             <table className="t"><thead><tr><th>Search term</th><th className="r">Seen</th><th className="r">Click %</th><th className="r">Pos.</th></tr></thead>
-              <tbody>{lowCtr(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.ctr.toFixed(2)}%</td><td className="r">{x.position.toFixed(1)}</td></tr>)}</tbody></table>
+              <tbody>{lowCtr(r.keywords).map((x) => <tr key={x.query}><td>{x.query}</td><td className="r">{nb(x.impressions)}</td><td className="r">{x.ctr.toFixed(2)}%</td><td className="r">{x.position?.toFixed(1) ?? '—'}</td></tr>)}</tbody></table>
           </div>
         </div>
       </div>
       <More label={`All ${nb(r.keywords.length)} search terms`}><KeywordTable rows={r.keywords} /></More>
+      </>}
     </div>
   ) });
 
@@ -589,6 +622,22 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
     </div>
   ) });
 
+  // tables with no special section go into the tab they fit; a tab is added when the file has only such tables for it
+  const EXTRA_TABS: { id: string; label: string; short?: string; icon: string }[] = [
+    { id: 'overview', label: 'Overview', icon: '◉' }, { id: 'google', label: 'Google', icon: '⌕' }, { id: 'searches', label: 'Searches', icon: '✎' },
+    { id: 'rankings', label: 'Rankings', icon: '★' }, { id: 'enquiries', label: 'Enquiries', short: 'Leads', icon: '☎' }, { id: 'links', label: 'Links built', short: 'Links', icon: '⛓' },
+  ];
+  const extras = r.extras ?? [];
+  EXTRA_TABS.forEach((def, order) => {
+    const items = extras.filter((x) => x.tab === def.id);
+    if (!items.length) return;
+    const tab = tabs.find((t) => t.id === def.id);
+    const block = <div className="stack extra-block"><ExtraTables items={items} /></div>;
+    if (tab) { tab.content = <>{tab.content}{block}</>; return; }
+    const at = tabs.findIndex((t) => EXTRA_TABS.findIndex((d) => d.id === t.id) > order);
+    tabs.splice(at < 0 ? tabs.length : at, 0, { ...def, content: block });
+  });
+
   // SCREENSHOTS (GSC, GA, Clarity) from the Excel file
   const monthAssets = assets.filter((x) => x.month === r.info.reportMonth);
   const shots = monthAssets.filter((x) => x.kind === 'image' || x.kind === 'upload');
@@ -601,6 +650,8 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
   const period = [monthLabel(r.info.reportMonth), r.info.periodStart && r.info.periodEnd ? `${fmtDate(r.info.periodStart)} – ${fmtDate(r.info.periodEnd)}` : null, `vs ${before}`].filter(Boolean).join(' · ');
   return (
     <Suspense>
+      {/* set night mode before the page paints, so it does not flash white */}
+      <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('report-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}" }} />
       <DashboardShell brand={client.name} sub={site} logoUrl={client.logoUrl} agency={r.info.preparedBy || AGENCY} period={period}
         months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} current={r.info.reportMonth}
         onMonthChange={onMonthChange} tabs={tabs} banner={banner} />

@@ -69,7 +69,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
     if (busy) return;
     const at = Date.now();
     const bad = (message: string) => setState({ ok: false, errors: [{ sheet: 'File', message }], warnings: [], at, fileName: file.name });
-    if (!/\.xlsx$/i.test(file.name)) return bad('Upload the Excel file (.xlsx). In Google Sheets choose File → Download → Microsoft Excel (.xlsx). Add screenshots in the Screenshots boxes below.');
+    if (!/\.(xlsx|pdf)$/i.test(file.name)) return bad('Upload the Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx) or PDF.');
     if (file.size > 80 * 1024 * 1024) return bad('The file is larger than 80 MB. Make it smaller and upload again.');
     setState(null);
     setBusy({ name: file.name, pct: 0, step: 'upload' });
@@ -121,7 +121,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) send(f); }}
         >
-          <input ref={inputRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={!!busy}
+          <input ref={inputRef} type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={!!busy}
             onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) send(f); }} />
           {busy ? (
             <>
@@ -135,8 +135,8 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
               <div className="a-drop-icon" aria-hidden>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3" /></svg>
               </div>
-              <div className="a-drop-title">Drop the Excel file here, or <u>click to choose</u></div>
-              <div className="a-drop-sub">Your Google Sheet downloaded as Excel (.xlsx) · up to 80 MB</div>
+              <div className="a-drop-title">Drop the Excel or PDF file here, or <u>click to choose</u></div>
+              <div className="a-drop-sub">Excel (.xlsx) or PDF · up to 80 MB · Excel also brings its pictures</div>
               
             </>
           )}

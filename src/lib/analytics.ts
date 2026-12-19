@@ -31,35 +31,39 @@ export function keywordStats(k: KeywordRow[]) {
     impressions,
     ctr: impressions ? (clicks / impressions) * 100 : 0,
     zeroClick: k.filter((r) => r.clicks === 0).length,
-    top3: k.filter((r) => r.position <= 3).length,
-    top10: k.filter((r) => r.position <= 10).length,
-    striking: k.filter((r) => r.position >= 8 && r.position <= 20).length,
+    top3: k.filter((r) => P(r) <= 3).length,
+    top10: k.filter((r) => P(r) <= 10).length,
+    striking: k.filter((r) => P(r) >= 8 && P(r) <= 20).length,
   };
 }
+
+/** position, or NaN when the file had none (NaN fails every comparison, so such rows sit in no band) */
+const P = (r: KeywordRow) => r.position ?? NaN;
 
 export function positionBuckets(k: KeywordRow[]) {
   const bands: [string, number, number][] = [['Top 3', 0, 3], ['4–10', 3, 10], ['11–20', 10, 20], ['21–50', 20, 50], ['50+', 50, Infinity]];
   return bands.map(([label, lo, hi]) => {
-    const rs = k.filter((r) => r.position > lo && r.position <= hi);
+    const rs = k.filter((r) => P(r) > lo && P(r) <= hi);
     return { label, queries: rs.length, clicks: rs.reduce((s, r) => s + r.clicks, 0), impressions: rs.reduce((s, r) => s + r.impressions, 0) };
   });
 }
 
 export const striking = (k: KeywordRow[], n = 20) =>
-  k.filter((r) => r.position >= 8 && r.position <= 20).sort((a, b) => b.impressions - a.impressions).slice(0, n);
+  k.filter((r) => P(r) >= 8 && P(r) <= 20).sort((a, b) => b.impressions - a.impressions).slice(0, n);
 
 export const lowCtr = (k: KeywordRow[], n = 20) =>
-  k.filter((r) => r.position <= 5 && r.impressions >= 500 && r.ctr < 0.5).sort((a, b) => b.impressions - a.impressions).slice(0, n);
+  k.filter((r) => P(r) <= 5 && r.impressions >= 500 && r.ctr < 0.5).sort((a, b) => b.impressions - a.impressions).slice(0, n);
 
 /** Queries present in both months, ranked by position change (positive = moved up). */
 export function keywordMovers(cur: KeywordRow[], prev: KeywordRow[] | undefined, n = 10) {
   if (!prev?.length) return null;
   const p = new Map(prev.map((r) => [r.query.toLowerCase(), r]));
   const both = cur
-    .filter((r) => p.has(r.query.toLowerCase()))
+    .filter((r) => r.position != null && p.get(r.query.toLowerCase())?.position != null)
     .map((r) => {
       const o = p.get(r.query.toLowerCase())!;
-      return { query: r.query, before: o.position, after: r.position, change: +(o.position - r.position).toFixed(1), impressions: r.impressions };
+      const before = o.position as number, after = r.position as number;
+      return { query: r.query, before, after, change: +(before - after).toFixed(1), impressions: r.impressions };
     })
     .filter((r) => r.impressions >= 50);
   return {

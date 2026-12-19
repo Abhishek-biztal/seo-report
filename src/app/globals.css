@@ -38,7 +38,7 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .page { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
 
 /* ---------- frame ---------- */
-.dash { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
+.dash { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; background: var(--bg); color: var(--fg); }
 .dash-side { position: sticky; top: 0; height: 100vh; background: var(--side); color: #c9ccd3; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .dash-brand { display: flex; gap: 11px; align-items: center; padding: 4px 8px 20px; margin-bottom: 8px; border-bottom: 1px solid #1e232d; min-width: 0; }
 .dash-brand > div b { color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -588,3 +588,48 @@ html.presenting .fs b { font-size: 28px; }
 .a-loose-head { font-size: 12.5px; color: var(--a-sub); margin-bottom: 8px; }
 .a-loose-row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); opacity: .85; }
 @media (max-width: 900px) { .a-tools { grid-template-columns: 1fr; } }
+
+/* ======================================================================
+   Night mode for the client dashboard (html[data-theme="dark"]); print stays light
+   ====================================================================== */
+.theme-btn { width: 36px; padding: 0; display: inline-grid; place-items: center; font-size: 16px; line-height: 1; }
+.dash-footer .logo-night { display: none; }
+@media screen {
+  html[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #0d1015; --panel: #161a21; --fg: #e9ebef; --ink-2: #c5c9d0; --muted: #9ba2ad; --line: #252a33; --line-2: #333944;
+    --blue: #5ea6f4; --brand-2: #5ea6f4; --series-1: #4f9bf0; --series-prev: #3a6ea8;
+    --good: #46c463; --good-mark: #3fbf5c; --good-soft: #12271a; --bad: #f27a7a; --bad-mark: #e45a5a; --bad-soft: #2c1617; --warn: #e5a640;
+    --band: rgba(242, 166, 0, 0.12); --chart-muted: #4b525d; --muted-mark: #4b525d; --side: #080a0e;
+  }
+  html[data-theme='dark'] .dash-side { border-right: 1px solid #1a1f27; }
+  html[data-theme='dark'] .btn-dark { background: #2a3140; border-color: #2a3140; color: #fff; }
+  html[data-theme='dark'] .btn-dark:hover { background: #343c4d; }
+  html[data-theme='dark'] .chip.flat, html[data-theme='dark'] .pill { background: #232833; }
+  html[data-theme='dark'] .info { color: #7d8490; }
+  html[data-theme='dark'] .info em { background: #2a303b; color: #f1f3f6; }
+  html[data-theme='dark'] .fs.s0, html[data-theme='dark'] .fs.s1 { color: #0d1015; }
+  html[data-theme='dark'] .sc.good { border-color: #24452d; }
+  html[data-theme='dark'] .sc.bad { border-color: #4a2627; }
+  html[data-theme='dark'] .sc.flat, html[data-theme='dark'] .sc.na { background: #1c2129; }
+  html[data-theme='dark'] .next em { background: var(--blue); color: #0d1015; }
+  html[data-theme='dark'] .shot img, html[data-theme='dark'] .pdf-frame { background: #0f1217; }
+  html[data-theme='dark'] .c-dot { stroke: var(--panel); }
+  html[data-theme='dark'] .ctip, html[data-theme='dark'] .tip { background: #1d222b; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+  html[data-theme='dark'] .seg button.on { background: var(--blue); border-color: var(--blue); color: #0d1015; }
+  html[data-theme='dark'] .input, html[data-theme='dark'] .select { background: var(--panel); }
+  html[data-theme='dark'] .t th { background: #1a1f27; }
+  html[data-theme='dark'] .t tbody tr:hover td { background: #1b2029; }
+  html[data-theme='dark'] .present-bar { background: #222833; }
+  html[data-theme='dark'] .dash-tabbar { background: rgba(13,16,21,.96); }
+  html[data-theme='dark'] .dash-footer .logo-day { display: none; }
+  html[data-theme='dark'] .dash-footer .logo-night { display: block; }
+  /* recharts draws with fixed colours; recolour them for the dark page */
+  html[data-theme='dark'] .recharts-cartesian-grid line { stroke: var(--line); }
+  html[data-theme='dark'] .recharts-cartesian-axis-line { stroke: var(--line-2); }
+  html[data-theme='dark'] .recharts-cartesian-axis-tick text { fill: var(--muted); }
+  html[data-theme='dark'] .recharts-label-list text, html[data-theme='dark'] .recharts-label { fill: var(--fg); }
+  html[data-theme='dark'] .recharts-line .recharts-curve { stroke: var(--series-1); }
+  html[data-theme='dark'] .recharts-line-dots circle, html[data-theme='dark'] .recharts-dot { fill: var(--series-1); stroke: var(--series-1); }
+  html[data-theme='dark'] img.dash-logo.img { background: #fff; }
+}
