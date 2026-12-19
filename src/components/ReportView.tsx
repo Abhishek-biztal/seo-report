@@ -180,8 +180,38 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
   const leadTop = [...r.leads].filter((l) => isEnquiry(l) && l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))[0];
   const histFirst = hist[0], histLast = hist[hist.length - 1];
 
+  // ---- the opening story ----
+  const posC = ch('avg_position'), aiC = ch('ai_impressions');
+  const visitors = r.summary.active_users?.current ?? beh('unique_users');
+  const storyLine = imp.current != null ? (
+    <>{client.name} was seen <b>{fmtCount(imp.current)} times</b> on Google{imp.pct != null && <> ({fmtPct(imp.pct)})</>}
+      {clk.current != null && <>, <b>{fmtInt(clk.current)} people</b> clicked through to your website</>}
+      {hasLeads && <>, and <b>{fmtInt(enq)} enquiries</b> came in</>}.</>
+  ) : null;
+  const oneIn = (a: number | null | undefined, b: number | null | undefined) => (a && b ? Math.max(1, Math.round(a / b)) : null);
+  type Step = { icon: string; label: string; value: string; help: string; link?: string; trend?: { text: string; good: boolean | null } | null };
+  const funnel: Step[] = [];
+  if (imp.current != null) funnel.push({ icon: '👀', label: 'Seen on Google', value: fmtCount(imp.current), help: 'Times your website showed up in Google search results.', trend: changeText(imp, 'count') });
+  if (clk.current != null) funnel.push({ icon: '🖱️', label: 'Visits from Google', value: fmtInt(clk.current), help: 'People who clicked from Google to your website.', link: oneIn(imp.current, clk.current) ? `1 in ${fmtInt(oneIn(imp.current, clk.current))} people who saw you clicked` : undefined, trend: changeText(clk, 'count') });
+  if (visitors != null) funnel.push({ icon: '🧑‍💻', label: 'People on your website', value: fmtInt(visitors), help: 'Everyone who used your website, from Google and other places.', link: '+ visitors from other places', trend: cur('active_users') ? changeText(ch('active_users'), 'count') : null });
+  if (hasLeads) funnel.push({ icon: '📞', label: 'Enquiries', value: fmtInt(enq), help: 'Contact form, quote requests, WhatsApp and calls.', link: oneIn(visitors, enq) ? `1 in ${fmtInt(oneIn(visitors, enq))} visitors contacted you` : undefined, trend: enqTrend });
+  const status = (good: boolean | null | undefined): 'good' | 'bad' | 'flat' => (good == null ? 'flat' : good ? 'good' : 'bad');
+  const scorecard: { icon: string; title: string; line: string; status: 'good' | 'bad' | 'flat' | 'na' }[] = [];
+  if (imp.current != null) scorecard.push({ icon: '👀', title: 'Being seen on Google', line: `${fmtCount(imp.current)} times${imp.previous != null ? `, was ${fmtCount(imp.previous)}` : ''}`, status: status(imp.good) });
+  if (clk.current != null) scorecard.push({ icon: '🖱️', title: 'Visits from Google', line: `${fmtInt(clk.current)} visits${clk.previous != null ? `, was ${fmtInt(clk.previous)}` : ''}`, status: status(clk.good) });
+  if (aiC.current != null) scorecard.push({ icon: '✨', title: 'Shown in Google AI answers', line: `${fmtCount(aiC.current)} times${aiC.previous != null ? `, was ${fmtCount(aiC.previous)}` : ''}`, status: status(aiC.good) });
+  if (posC.current != null) scorecard.push({ icon: '🏆', title: 'Place on Google', line: `Average position ${posC.current.toFixed(1)}${posC.previous != null ? `, was ${posC.previous.toFixed(1)}` : ''} (lower is better)`, status: status(posC.good) });
+  if (hasLeads) scorecard.push({ icon: '📞', title: 'Enquiries', line: enqTrend && prevEnq != null ? `${fmtInt(enq)} this month, was ${fmtInt(prevEnq)}` : `${fmtInt(enq)} this month${prev ? ' (last report covered a different number of days)' : ''}`, status: enqTrend ? status(enqTrend.good) : 'na' });
+  const ctrC = ch('ctr');
+  const nextSteps = plan.length ? plan.slice(0, 4).map((h) => h.text) : [
+    ...(near.length ? [`Move ${fmtInt(near.length)} search terms from page 2 onto page 1 of Google, starting with “${topNear?.query}”.`] : []),
+    ...(ctrC.good === false || (imp.pct != null && clk.pct != null && imp.pct > clk.pct + 5) ? ['Rewrite page titles and descriptions so more people who see you on Google click.'] : []),
+    ...(hasBl ? ['Keep building links from trusted websites so Google ranks you higher.'] : []),
+    ...(hasLeads ? ['Make the contact, quote and WhatsApp buttons easier to find on key pages.'] : []),
+  ].slice(0, 4);
+
   const nav: [boolean, string, string][] = [
-    [true, 'summary', 'At a glance'], [hasPerf, 'performance', 'Google'], [hist.length > 1, 'trend', 'Month by month'],
+    [true, 'summary', 'Summary'], [!!(r.info.summary || wins.length || watch.length || overall.length), 'team', 'Team notes'], [hasPerf, 'performance', 'Google'], [hist.length > 1, 'trend', 'Month by month'],
     [hasKw, 'keywords', 'Searches'], [hasTracked, 'tracked', 'Rankings'], [hasLeadSection, 'leads', 'Enquiries'],
     [hasBl, 'backlinks', 'Links built'], [true, 'glossary', 'Words explained'],
   ];
@@ -224,56 +254,85 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
       </nav>
 
       <main className="page">
-        {/* AT A GLANCE */}
-        <section className="section" id="summary">
-          <div className="glance-head">
-            <div>
-              <h2>This month at a glance</h2>
-              <p className="muted">{monthLabel(r.info.reportMonth)} compared with {before}.</p>
-            </div>
-            {verdict && (
-              <div className={`verdict ${verdict.tone}`}>
-                <b>{verdict.text}</b>
-                <span>{ups} of {compared.length} key numbers improved</span>
-              </div>
-            )}
+        {/* THE STORY: one screen a business owner understands */}
+        <section className="section story" id="summary">
+          <div className="story-head">
+            <div className="story-kicker">{monthLabel(r.info.reportMonth)} · compared with {before}</div>
+            <h2 className="story-title">{verdict ? verdict.text : `${monthLabel(r.info.reportMonth)} in short`}</h2>
+            {storyLine && <p className="story-line">{storyLine}</p>}
           </div>
 
-          <div className="hero-grid">
-            {heroKeys.map((k) => stat(k, true))}
-            {hasLeads && <Stat big label="Enquiries" value={fmtInt(enq)} help="Contact form, quote requests, WhatsApp and calls from your website." trend={enqTrend} prev={sameLength && prevEnq != null ? fmtInt(prevEnq) : null} />}
-            {cur('active_users') ? stat('active_users', true) : cur('avg_position') ? stat('avg_position', true) : null}
-          </div>
-
-          {r.info.summary && <p className="lead-text">{r.info.summary}</p>}
-
-          <div className="glance-grid">
-            {wins.length > 0 && (
-              <div className="card list-card good">
-                <h3><span className="dot good">✓</span>What went well</h3>
-                <ul>{wins.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
-              </div>
-            )}
-            {watch.length > 0 && (
-              <div className="card list-card warn">
-                <h3><span className="dot warn">!</span>Needs attention</h3>
-                <ul>{watch.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
-              </div>
-            )}
-            {plan.length > 0 && (
-              <div className="card list-card plan">
-                <h3><span className="dot plan">→</span>What we will do next</h3>
-                <ol>{plan.map((h, i) => <li key={i}>{h.text}</li>)}</ol>
-              </div>
-            )}
-          </div>
-          {overall.length > 0 && (
-            <div className="card overall">
-              <b>Overall</b>
-              {overall.map((h, i) => <p key={i}>{h.text}</p>)}
+          {funnel.length > 1 && (
+            <div className="card funnel-card">
+              <div className="card-head"><div><h3>From a Google search to an enquiry</h3><p>How people moved from seeing you on Google to contacting you this month.</p></div></div>
+              <ol className="funnel">
+                {funnel.map((f, i) => (
+                  <li key={f.label} className={`funnel-step s${i}`}>
+                    <div className="funnel-bar">
+                      <span className="funnel-icon" aria-hidden>{f.icon}</span>
+                      <span className="funnel-num">{f.value}</span>
+                      <span className="funnel-label">{f.label}</span>
+                      {f.trend && <span className={`funnel-trend ${f.trend.good == null ? 'flat' : f.trend.good ? 'good' : 'bad'}`}>{f.trend.good == null ? '' : f.trend.good ? '▲ ' : '▼ '}{f.trend.text}</span>}
+                    </div>
+                    <div className="funnel-help">{f.help}</div>
+                    {i > 0 && f.link && <div className="funnel-link">{f.link}</div>}
+                  </li>
+                ))}
+              </ol>
             </div>
           )}
+
+          <div className="story-grid">
+            {scorecard.length > 0 && (
+              <div className="card">
+                <div className="card-head"><div><h3>Report card</h3><p>Each area compared with {before}.</p></div></div>
+                <ul className="scorecard">
+                  {scorecard.map((row) => (
+                    <li key={row.title}>
+                      <span className="sc-icon" aria-hidden>{row.icon}</span>
+                      <div className="sc-body"><b>{row.title}</b><span>{row.line}</span></div>
+                      <span className={`sc-pill ${row.status}`}>{row.status === 'good' ? '✓ Going well' : row.status === 'bad' ? '! Needs work' : row.status === 'na' ? '• Not compared' : '• Steady'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {nextSteps.length > 0 && (
+              <div className="card next-card">
+                <div className="card-head"><div><h3>What we will do next</h3><p>Our plan for the coming month.</p></div></div>
+                <ol className="next-list">{nextSteps.map((t, i) => <li key={i}><span className="next-n">{i + 1}</span><span>{t}</span></li>)}</ol>
+              </div>
+            )}
+          </div>
         </section>
+
+        {/* TEAM NOTES */}
+        {(r.info.summary || wins.length > 0 || watch.length > 0 || overall.length > 0) && (
+          <section className="section" id="team">
+            <SectionHead icon="📝" title="What our team says" lead="The notes our SEO team wrote for this month." />
+            {r.info.summary && <p className="lead-text">{r.info.summary}</p>}
+            <div className="glance-grid">
+              {wins.length > 0 && (
+                <div className="card list-card good">
+                  <h3><span className="dot good">✓</span>What went well</h3>
+                  <ul>{wins.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
+                </div>
+              )}
+              {watch.length > 0 && (
+                <div className="card list-card warn">
+                  <h3><span className="dot warn">!</span>Needs attention</h3>
+                  <ul>{watch.map((h, i) => <li key={i}>{h.text}</li>)}</ul>
+                </div>
+              )}
+            </div>
+            {overall.length > 0 && (
+              <div className="card overall">
+                <b>Overall</b>
+                {overall.map((h, i) => <p key={i}>{h.text}</p>)}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* GOOGLE */}
         {hasPerf && (
