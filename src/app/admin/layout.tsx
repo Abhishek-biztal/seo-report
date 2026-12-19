@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { SESSION_COOKIE, verifySession } from '@/lib/auth';
 import { logoutAction } from './actions';
+import { AGENCY } from '@/lib/agency';
 
 export const metadata = { title: 'SEO reports — admin' };
 
-const AGENCY = process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const loggedIn = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);

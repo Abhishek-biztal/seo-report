@@ -1,14 +1,14 @@
 import { Suspense } from 'react';
 import { BEHAVIOUR_METRICS, SUMMARY_METRICS, type Client, type MonthlyReport } from '@/lib/types';
 import {
-  backlinkStats, enquiries, fmtCount, fmtDate, fmtInt, fmtPct, fmtUnit, history, keywordMovers, keywordStats,
+  backlinkStats, enquiries, isEnquiry, fmtCount, fmtDate, fmtInt, fmtPct, fmtUnit, history, keywordMovers, keywordStats,
   lowCtr, monthLabel, positionBuckets, striking, summaryChanges, trackedBands, trackedStats, trackedWithChange, type Change,
 } from '@/lib/analytics';
 import { Bars, Card } from '@/components/ui';
-import { BacklinkTable, KeywordTable, MonthPicker, PrintButton, TrackedTable, TrendChart } from '@/components/interactive';
+import { BacklinkTable, KeywordTable, MonthPicker, PresentButton, PrintButton, TrackedTable, TrendChart } from '@/components/interactive';
 import { ChangeChart, PrevNowChart, ScatterChart } from '@/components/charts';
+import { AGENCY } from '@/lib/agency';
 
-const AGENCY = process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox';
 
 /** Plain-language names and one-line explanations, so a client needs no SEO vocabulary. */
 const PLAIN: Record<string, { label: string; help: string }> = {
@@ -65,6 +65,11 @@ function SectionHead({ title, lead, icon }: { title: string; lead: string; icon:
       <p>{lead}</p>
     </div>
   );
+}
+
+/** One plain sentence under a chart that says what it shows, for clients and for presenting. */
+function Insight({ children }: { children: React.ReactNode }) {
+  return <p className="insight"><span className="insight-tag">What this means</span>{children}</p>;
 }
 
 function More({ label, children }: { label: string; children: React.ReactNode }) {
@@ -150,6 +155,31 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
     .map((c) => ({ label: SHORT[c.key] ?? c.label, previous: c.previous!, current: c.current! }));
   const enqTrend = sameLength && prevEnq ? { text: fmtPct(((enq - prevEnq) / prevEnq) * 100), good: enq === prevEnq ? null : enq > prevEnq } : null;
 
+  // one-line interpretations
+  const best = [...compared].filter((c) => c.good && c.pct != null).sort((a, b) => Math.abs(b.pct!) - Math.abs(a.pct!))[0];
+  const worst = [...compared].filter((c) => c.good === false && c.pct != null).sort((a, b) => Math.abs(b.pct!) - Math.abs(a.pct!))[0];
+  const nameOf = (k: string, fallback: string) => PLAIN[k]?.label ?? fallback;
+  const changeInsight = best || worst ? (
+    <>
+      {best && <>The biggest gain is <b>{nameOf(best.key, best.label)}</b> ({changeText(best, unit(best.key))?.text}). </>}
+      {worst ? <>The main thing to improve is <b>{nameOf(worst.key, worst.label)}</b> ({changeText(worst, unit(worst.key))?.text}).</> : <>Nothing went down this month.</>}
+    </>
+  ) : null;
+  const imp = ch('impressions'), clk = ch('clicks');
+  const diffWord = (c: Change, what: string) => c.abs == null ? null : c.abs >= 0 ? <><b>{fmtCount(c.abs)} more</b> {what}</> : <><b>{fmtCount(-c.abs)} fewer</b> {what}</>;
+  const pairInsight = imp.abs != null ? (
+    <>Your website was shown {diffWord(imp, 'times on Google')} than in {before}{clk.abs != null && <>, and got {diffWord(clk, 'visits')}</>}.{' '}
+      {imp.pct != null && clk.pct != null && imp.pct > clk.pct + 5 ? 'People see you much more often; better titles and descriptions can turn more of them into visits.' : ''}</>
+  ) : null;
+  const near = r.keywords.filter((k) => k.position > 10 && k.position <= 20);
+  const nearSeen = near.reduce((a, k) => a + k.impressions, 0);
+  const topNear = [...near].sort((a, b) => b.impressions - a.impressions)[0];
+  const page1Share = ks.queries ? Math.round((ks.top10 / ks.queries) * 100) : 0;
+  const page1Clicks = buckets.slice(0, 2).reduce((a, b) => a + b.clicks, 0);
+  const page1ClickShare = ks.clicks ? Math.round((page1Clicks / ks.clicks) * 100) : 0;
+  const leadTop = [...r.leads].filter((l) => isEnquiry(l) && l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))[0];
+  const histFirst = hist[0], histLast = hist[hist.length - 1];
+
   const nav: [boolean, string, string][] = [
     [true, 'summary', 'At a glance'], [hasPerf, 'performance', 'Google'], [hist.length > 1, 'trend', 'Month by month'],
     [hasKw, 'keywords', 'Searches'], [hasTracked, 'tracked', 'Rankings'], [hasLeadSection, 'leads', 'Enquiries'],
@@ -181,6 +211,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             <Suspense>
               <MonthPicker onChange={onMonthChange} current={r.info.reportMonth} months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} />
             </Suspense>
+            <PresentButton />
             <PrintButton />
           </div>
         </div>
@@ -249,13 +280,24 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
           <section className="section" id="performance">
             <SectionHead icon="🔎" title="How people find you on Google" lead={`Each number is compared with ${before}. Green means better, red means worse.`} />
             {hasSearch && (<><div className="group-title">Google search</div>
-              <div className="grid">{stat('impressions')}{stat('clicks')}{stat('ctr')}{stat('avg_position')}</div></>)}
-            {hasAi && (<><div className="group-title">Google AI answers</div>
-              <div className="grid">{stat('ai_impressions')}{stat('ai_clicks')}</div></>)}
-            {hasImage && (<><div className="group-title">Google Images</div>
-              <div className="grid">{stat('image_impressions')}{stat('image_clicks')}{stat('image_position')}</div></>)}
-            {hasVisitors && (<><div className="group-title">Your website</div>
-              <div className="grid">{stat('active_users')}{stat('new_users')}{stat('engagement_sec')}</div></>)}
+              <div className="grid grid-fit">{stat('impressions')}{stat('clicks')}{stat('ctr')}{stat('avg_position')}</div></>)}
+            {(hasAi || hasImage || hasVisitors) && (
+              <div className="group-row">
+                {[
+                  hasAi && { t: 'Google AI answers', keys: ['ai_impressions', 'ai_clicks'] },
+                  hasImage && { t: 'Google Images', keys: ['image_impressions', 'image_clicks', 'image_position'] },
+                  hasVisitors && { t: 'Your website', keys: ['active_users', 'new_users', 'engagement_sec'] },
+                ].filter((g): g is { t: string; keys: string[] } => !!g).map((g) => {
+                  const cards = g.keys.map((k) => stat(k)).filter(Boolean);
+                  return (
+                    <div key={g.t} className="group" style={{ flexGrow: cards.length }}>
+                      <div className="group-title">{g.t}</div>
+                      <div className="group-grid" style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }}>{cards}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {(changes.some((c) => c.pct != null) || pairs.length > 0) && (
               <div className="grid-2">
                 {changes.some((c) => c.pct != null) && (
@@ -273,6 +315,8 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
                 )}
               </div>
             )}
+            {changeInsight && <Insight>{changeInsight}</Insight>}
+            {pairInsight && <Insight>{pairInsight}</Insight>}
           </section>
         )}
 
@@ -284,6 +328,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
               <div className="notice">These reports cover different numbers of days ({hist.map((h) => `${h.label}: ${h.days ?? '?'} days`).join(', ')}), so a shorter report can show smaller totals.</div>
             )}
             <Card><TrendChart data={hist} /></Card>
+            {histFirst.impressions != null && histLast.impressions != null && (
+              <Insight>From {histFirst.label} to {histLast.label}, times seen on Google went from <b>{fmtCount(histFirst.impressions)}</b> to <b>{fmtCount(histLast.impressions)}</b>
+                {histFirst.clicks != null && histLast.clicks != null && <> and visits from Google from <b>{fmtInt(histFirst.clicks)}</b> to <b>{fmtInt(histLast.clicks)}</b></>}.</Insight>
+            )}
           </section>
         )}
 
@@ -300,6 +348,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             <Card title="Every search term on one map" sub="Each dot is one search term. Further left = higher on Google, higher up = seen more often, bigger dot = more visits. Hover a dot for details. The shaded band (positions 8–20) holds the quickest wins.">
               <ScatterChart rows={r.keywords} />
             </Card>
+            <Insight>
+              <b>{fmtInt(ks.top10)}</b> of {fmtInt(ks.queries)} search terms ({page1Share}%) are already on page 1 of Google and bring <b>{page1ClickShare}%</b> of these visits.
+              {near.length > 0 && <> Another <b>{fmtInt(near.length)}</b> terms are on page 2 (positions 11–20) and were seen <b>{fmtCount(nearSeen)}</b> times: moving them up is the quickest way to more visits{topNear && <>, starting with “{topNear.query}” (seen {fmtInt(topNear.impressions)} times, position {topNear.position.toFixed(1)})</>}.</>}
+            </Insight>
             <div className="grid-2">
               <Card title="Where your search terms rank" sub="How many search terms sit at each position on Google.">
                 <Bars items={buckets.map((b) => ({ label: b.label, value: b.queries, text: `${fmtInt(b.queries)} · ${fmtInt(b.clicks)} visits`, title: `${b.label}: ${b.queries} search terms, ${b.clicks} visits` }))} />
@@ -351,6 +403,7 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
                 ? <Stat label="Moved since last month" value={`${ts.improved} ▲  ${ts.declined} ▼`} help={`${ts.tracked - ts.improved - ts.declined} stayed the same.`} />
                 : <Stat label="Average position" value={ts.avg == null ? '—' : ts.avg.toFixed(1)} help="Lower is better." />}
             </div>
+            <Insight><b>{fmtInt(ts.page1)}</b> of the {fmtInt(ts.tracked)} keywords we track for you are on page 1 of Google, and <b>{fmtInt(ts.top3)}</b> are in the top 3, where most clicks happen.</Insight>
             {ts.hasHistory && ts.tracked - ts.improved - ts.declined > ts.tracked * 0.9 && (
               <div className="notice">Almost every tracked keyword has the same position as last month.</div>
             )}
@@ -373,6 +426,9 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
         {hasLeadSection && (
           <section className="section" id="leads">
             <SectionHead icon="📞" title="Enquiries & visitors" lead="What visitors did on your website, from Microsoft Clarity and Google Analytics." />
+            {hasLeads && leadTop && (
+              <Insight>Your website brought <b>{fmtInt(enq)} enquiries</b>. The most used way to reach you was <b>{leadTop.event}</b> ({fmtInt(leadTop.sessions)}){r.regions[0] && <>, and most visitors came from <b>{r.regions[0].region}</b></>}.</Insight>
+            )}
             <div className="grid">
               {hasLeads && <Stat label="Enquiries" value={fmtInt(enq)} help="Contact, quote, WhatsApp, call and form actions." trend={enqTrend} prev={prevEnq != null ? `${fmtInt(prevEnq)}${sameLength ? '' : ` (${prev?.info.periodDays ?? '?'} days)`}` : null} />}
               {visitorKpis.map((k) => (
@@ -382,9 +438,9 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             </div>
             <div className="grid-2">
               {hasLeads && (
-                <Card title="How people contacted you" sub="Visits in which each action happened.">
+                <Card title="How people contacted you" sub="Visits in which each action happened. Grey actions are not counted as enquiries.">
                   <Bars items={r.leads.filter((l) => l.sessions != null).sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0))
-                    .map((l) => ({ label: l.event, value: l.sessions!, color: l.isEnquiry ? 'var(--brand-2)' : 'var(--chart-muted)' }))} />
+                    .map((l) => ({ label: l.event, value: l.sessions!, color: isEnquiry(l) ? 'var(--brand-2)' : 'var(--chart-muted)' }))} />
                 </Card>
               )}
               {r.regions.length > 0 && (
@@ -416,9 +472,10 @@ export function ReportView({ client, months, m, banner, onMonthChange }: { clien
             <SectionHead icon="🔗" title="Links we built for you" lead="Other websites that now link to you. Links like these help Google trust your website and rank it higher." />
             <div className="grid">
               <Stat label="Links built this month" value={fmtInt(bl.links)} prev={prev ? fmtInt(prev.backlinks.length) : null} />
-              <Stat label="Different websites" value={fmtInt(bl.domains)} />
+              <Stat label="Different websites" value={fmtInt(bl.domains)} help="Links from many different websites count more than many links from one." />
               <Stat label="Total so far" value={fmtInt(months.slice(0, curIdx + 1).reduce((s, x) => s + x.backlinks.length, 0))} help={`Since ${monthLabel(months[0].info.reportMonth)}.`} />
             </div>
+            {bl.byType[0] && <Insight>We built <b>{fmtInt(bl.links)} links</b> from <b>{fmtInt(bl.domains)} websites</b> this month. Most were <b>{bl.byType[0].label.toLowerCase()}</b> links ({fmtInt(bl.byType[0].value)}).</Insight>}
             <div className="grid-2">
               <Card title="Links by type"><Bars items={bl.byType} /></Card>
               <More label={`See all ${fmtInt(r.backlinks.length)} links`}><BacklinkTable rows={r.backlinks} /></More>

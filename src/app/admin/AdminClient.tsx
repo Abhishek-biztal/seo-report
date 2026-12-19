@@ -95,7 +95,7 @@ function UploadFields({ fileName, setFileName, formRef }: { fileName: string; se
   );
 }
 
-export function UploadForm({ action, clientId }: { action: (prev: UploadState | null, fd: FormData) => Promise<UploadState>; clientId: string; previewHref?: string }) {
+export function UploadForm({ action, clientId, shareUrl }: { action: (prev: UploadState | null, fd: FormData) => Promise<UploadState>; clientId: string; shareUrl?: string }) {
   const [state, formAction] = useActionState(action, null);
   const [fileName, setFileName] = useState('');
   const [showWarnings, setShowWarnings] = useState(false);
@@ -115,6 +115,10 @@ export function UploadForm({ action, clientId }: { action: (prev: UploadState | 
             </select>
           </label>
           <span className="a-hint">Leave on “Detect” unless the month comes out wrong.</span>
+          <label className="a-inline-field a-check">
+            <input type="checkbox" name="publish" defaultChecked />
+            <span>Show on the client link right away</span>
+          </label>
         </div>
         <UploadFields fileName={fileName} setFileName={setFileName} formRef={formRef} />
       </form>
@@ -133,14 +137,25 @@ export function UploadForm({ action, clientId }: { action: (prev: UploadState | 
         <div className="a-alert a-alert-good" role="status">
           <div className="a-alert-icon">✓</div>
           <div style={{ flex: 1 }}>
-            <div className="a-alert-title">{monthName(state.month)} saved as a draft{state.replaced ? ' (replaced the earlier upload)' : ''}</div>
+            <div className="a-alert-title">
+              {monthName(state.month)} {state.published ? 'is live on the client link' : 'saved as a draft'}{state.replaced ? ' (replaced the earlier upload)' : ''}
+            </div>
             {state.found && state.found.length > 0 && (
               <div className="a-found">{state.found.map((f) => <span key={f.label} className="a-found-chip"><b>{f.n.toLocaleString('en-IN')}</b> {f.label}</span>)}</div>
             )}
             <div className="a-alert-actions">
-              <a className="a-btn a-btn-sm" href={`/admin/clients/${clientId}/preview?m=${state.month}`} target="_blank" rel="noopener noreferrer">Preview ↗</a>
-              <ActionButton action={publishAction.bind(null, clientId, state.month)} label="Publish to client link" className="a-btn a-btn-sm a-btn-good" pendingText="Publishing…" />
-              <span className="a-hint">The client sees it only after you publish.</span>
+              {state.published && shareUrl ? (
+                <>
+                  <a className="a-btn a-btn-sm a-btn-good" href={`${shareUrl}?m=${state.month}`} target="_blank" rel="noopener noreferrer">Open client link ↗</a>
+                  <CopyLink url={shareUrl} compact />
+                </>
+              ) : (
+                <>
+                  <a className="a-btn a-btn-sm" href={`/admin/clients/${clientId}/preview?m=${state.month}`} target="_blank" rel="noopener noreferrer">Preview ↗</a>
+                  <ActionButton action={publishAction.bind(null, clientId, state.month)} label="Publish to client link" className="a-btn a-btn-sm a-btn-good" pendingText="Publishing…" />
+                  <span className="a-hint">The client sees it only after you publish.</span>
+                </>
+              )}
             </div>
           </div>
         </div>

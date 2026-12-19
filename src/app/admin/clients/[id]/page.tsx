@@ -43,7 +43,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
                 <p>Upload the Excel. It is checked and saved as a draft; the client sees nothing until you publish.</p>
               </div>
             </div>
-            <UploadForm action={uploadAction.bind(null, id)} clientId={id} />
+            <UploadForm action={uploadAction.bind(null, id)} clientId={id} shareUrl={shareUrl} />
           </section>
 
           <section className="a-card">
@@ -92,6 +92,10 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
               </div>
             </div>
             <CopyLink url={shareUrl} />
+            <div className="a-share-foot">
+              <a className="a-btn a-btn-sm" href={shareUrl} target="_blank" rel="noopener noreferrer">Open client link ↗</a>
+              <span className="a-hint">Anyone with this link can view the report. No login needed.</span>
+            </div>
             <div className="a-share-foot">
               <ActionButton action={rotateTokenAction.bind(null, id)} label="Make a new link" className="a-btn a-btn-sm a-btn-quiet" confirmText="The current link will stop working immediately. Continue?" />
               <span className="a-hint">Only if the link reached the wrong person.</span>

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { getForPreview } from '@/lib/store';
 import { ReportView } from '@/components/ReportView';
 import { monthLabel } from '@/lib/analytics';
+import { siteUrl } from '../../../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +22,11 @@ export default async function Preview({ params, searchParams }: { params: Promis
       </main>
     );
   }
+  const shareUrl = `${await siteUrl()}/r/${data.client.shareToken}`;
   const banner = (
     <div className="preview-banner">
-      Preview — includes drafts{data.drafts.length ? ` (${data.drafts.map((d) => monthLabel(d, true)).join(', ')})` : ''}. The client sees published months only.{' '}
+      Team preview (needs login{data.drafts.length ? `, includes drafts: ${data.drafts.map((d) => monthLabel(d, true)).join(', ')}` : ''}). Do not send this page; send the{' '}
+      <a href={shareUrl} target="_blank" rel="noopener noreferrer">public client link ↗</a> instead.{' '}
       <a href={`/admin/clients/${id}`}>Back to admin</a>
     </div>
   );

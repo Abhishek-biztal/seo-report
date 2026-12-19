@@ -454,7 +454,7 @@ export async function parseReport(buf: ArrayBuffer | Buffer, opts: ParseOptions 
     for (const { cells } of dataRows(ldT)) {
       const event = txt(cellOf(ldT, cells, 'event'));
       if (!event) continue;
-      leads.push({ event, sessions: ctx.num(cellOf(ldT, cells, 'sessions'), ldT.grid.name, `${event} sessions`), isEnquiry: !/^no$/i.test(txt(cellOf(ldT, cells, 'enq'))) });
+      leads.push({ event, sessions: ctx.num(cellOf(ldT, cells, 'sessions'), ldT.grid.name, `${event} sessions`), isEnquiry: (() => { const e = txt(cellOf(ldT, cells, 'enq')); return e ? !/^(no|n|false|0)$/i.test(e) : !/cart|purchase|checkout|download|scroll/i.test(event); })() });
     }
   }
 
@@ -532,7 +532,7 @@ export async function parseReport(buf: ArrayBuffer | Buffer, opts: ParseOptions 
         const m = before ?? after;
         if (m) { n = parseFloat(m[1].replace(/,/g, '')); break; }
       }
-      if (n != null && Number.isFinite(n)) leads.push({ event, sessions: n, isEnquiry: true });
+      if (n != null && Number.isFinite(n)) leads.push({ event, sessions: n, isEnquiry: !/cart|purchase|checkout|download|scroll/i.test(event) });
     }
   }
   if (!regions.length) {

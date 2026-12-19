@@ -53,7 +53,7 @@ export function ChangeChart({ items }: { items: ChangeItem[] }) {
   const lw = Math.min(190, W * 0.4);
   const ext = Math.max(1, ...rows.map((r) => Math.abs(r.pct)));
   const x0 = lw + (W - lw) / 2;
-  const scale = ((W - lw) / 2 - 58) / ext;
+  const scale = ((W - lw) / 2 - 92) / ext;
   return (
     <div ref={(n) => { ref.current = n; box.current = n; }} className="cchart">
       {W0 > 0 && (
@@ -70,7 +70,7 @@ export function ChangeChart({ items }: { items: ChangeItem[] }) {
                 <text x={lw - 10} y={y + bh / 2} dy="0.35em" textAnchor="end" className="c-dark">{r.label}</text>
                 <rect x={xb} y={y} width={w} height={bh} rx={4} className={r.good ? 'c-good' : r.good === false ? 'c-bad' : 'c-muted'} />
                 <text x={signed >= 0 ? xb + w + 6 : xb - 6} y={y + bh / 2} dy="0.35em" textAnchor={signed >= 0 ? 'start' : 'end'} className="c-val">
-                  {r.good ? '▲ ' : r.good === false ? '▼ ' : ''}{r.pct > 0 ? '+' : ''}{r.pct.toFixed(1)}%
+                  {r.good ? '▲ ' : r.good === false ? '▼ ' : ''}{Math.abs(r.pct).toFixed(1)}%{r.good ? ' better' : r.good === false ? ' worse' : ''}
                 </text>
               </g>
             );

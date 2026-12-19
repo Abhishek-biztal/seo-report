@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { SESSION_COOKIE, checkLogin, makeSession } from '@/lib/auth';
+import { AGENCY } from '@/lib/agency';
 
 export const metadata = { title: 'Admin login' };
 
@@ -22,7 +23,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className="a-login">
       <div className="a-login-card">
-        <span className="a-logo a-logo-lg">{(process.env.NEXT_PUBLIC_AGENCY_NAME ?? 'biztalbox').slice(0, 1).toUpperCase()}</span>
+        <span className="a-logo a-logo-lg">{AGENCY.slice(0, 1).toUpperCase()}</span>
         <h1>SEO reports</h1>
         <p>Team login. Clients don’t need this — they open their own link.</p>
         <form action={login} className="a-stack" style={{ marginTop: 18 }}>

@@ -103,8 +103,11 @@ export function trackedBands(t: TrackedRow[]) {
   return bands.map(([label, lo, hi]) => ({ label, value: pos.filter((p) => p > lo && p <= hi).length }));
 }
 
+/** Shopping actions (add to cart etc.) are not enquiries, even in reports saved before this rule. */
+export const isEnquiry = (l: { event: string; isEnquiry: boolean }) => l.isEnquiry && !/cart|purchase|checkout|download|scroll/i.test(l.event);
+
 export function enquiries(r: MonthlyReport) {
-  return r.leads.filter((l) => l.isEnquiry).reduce((s, l) => s + (l.sessions ?? 0), 0);
+  return r.leads.filter(isEnquiry).reduce((s, l) => s + (l.sessions ?? 0), 0);
 }
 
 export function backlinkStats(r: MonthlyReport) {

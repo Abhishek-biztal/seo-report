@@ -18,11 +18,18 @@ export async function logoutAction() {
   redirect('/admin/login');
 }
 
+/**
+ * Base address for client links. Order: NEXT_PUBLIC_SITE_URL (only if it is a real https/http address),
+ * then the Vercel production domain (deployment-specific *.vercel.app addresses can sit behind
+ * Vercel's login wall, so they must never end up in a client link), then the address in use.
+ */
 export async function siteUrl() {
-  const env = process.env.NEXT_PUBLIC_SITE_URL;
-  if (env) return env.replace(/\/$/, '');
+  const env = (process.env.NEXT_PUBLIC_SITE_URL ?? '').trim();
+  if (/^https?:\/\/[^\s/]+\.[^\s/]+/i.test(env)) return env.replace(/\/+$/, '');
+  const prod = (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? '').trim();
+  if (prod) return `https://${prod.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`;
   const h = await headers();
-  return `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host')}`;
+  return `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
 }
 
 const cleanUrl = (u: string) => {
@@ -69,6 +76,8 @@ export interface UploadState {
   ok: boolean;
   month?: string;
   replaced?: boolean;
+  /** shown on the client link straight away */
+  published?: boolean;
   /** what was read from the file, e.g. [{ label: 'keywords', n: 1000 }] */
   found?: { label: string; n: number }[];
   fileName?: string;
@@ -107,6 +116,8 @@ export async function uploadAction(clientId: string, _prev: UploadState | null, 
     const month = r.info.reportMonth;
     const existing = await store.getReport(clientId, month);
     await store.saveDraft({ clientId, month, fileName: file.name, warnings: warnings.length, data: r });
+    const publish = formData.get('publish') === 'on';
+    if (publish) await store.publishReport(clientId, month);
     revalidatePath(`/admin/clients/${clientId}`);
     revalidatePath('/admin');
     const found = ([
@@ -118,7 +129,7 @@ export async function uploadAction(clientId: string, _prev: UploadState | null, 
       ['backlink', r.backlinks.length],
       ['highlight', r.highlights.length],
     ] as [string, number][]).filter(([, n]) => n > 0).map(([label, n]) => ({ label: n === 1 ? label : `${label}s`, n }));
-    return { ok: true, month, replaced: !!existing, found, fileName: file.name, errors: [], warnings, at };
+    return { ok: true, month, replaced: !!existing, published: publish, found, fileName: file.name, errors: [], warnings, at };
   } catch (e) {
     console.error('upload failed', e);
     return fail('Something went wrong while saving. Please try again; if it keeps happening, send a screenshot of this message.', at);

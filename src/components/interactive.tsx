@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { BacklinkRow, KeywordRow } from '@/lib/types';
@@ -27,6 +27,82 @@ export function MonthPicker({ months, current, onChange }: { months: { value: st
     >
       {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
     </select>
+  );
+}
+
+/**
+ * Presentation mode: full screen, one section per screen, bigger text.
+ * Arrow keys / space / page keys move between sections; Esc leaves.
+ */
+export function PresentButton() {
+  const [on, setOn] = useState(false);
+  const [idx, setIdx] = useState(0);
+  const [count, setCount] = useState(0);
+  const sections = () => Array.from(document.querySelectorAll<HTMLElement>('.report .section'));
+
+  const go = useCallback((i: number) => {
+    const list = sections();
+    const n = Math.max(0, Math.min(list.length - 1, i));
+    setIdx(n);
+    list[n]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const stop = useCallback(() => {
+    document.documentElement.classList.remove('presenting');
+    setOn(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
+
+  const start = () => {
+    document.documentElement.classList.add('presenting');
+    setCount(sections().length);
+    setOn(true);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    setTimeout(() => go(0), 60);
+  };
+
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => {
+      const cur = sections()[idx]?.getBoundingClientRect();
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+        e.preventDefault();
+        // a long section scrolls a screen at a time before moving on
+        if (cur && cur.bottom > window.innerHeight + 40) window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
+        else go(idx + 1);
+      } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
+        e.preventDefault();
+        if (cur && cur.top < -40) window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' });
+        else go(idx - 1);
+      }
+      else if (e.key === 'Home') { e.preventDefault(); go(0); }
+      else if (e.key === 'End') { e.preventDefault(); go(count - 1); }
+      else if (e.key === 'Escape') stop();
+    };
+    const fs = () => { if (!document.fullscreenElement) stop(); };
+    // keep the counter right when the viewer scrolls by hand
+    const io = new IntersectionObserver((es) => {
+      const list = sections();
+      es.forEach((x) => { if (x.isIntersecting) setIdx(list.indexOf(x.target as HTMLElement)); });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    sections().forEach((el) => io.observe(el));
+    window.addEventListener('keydown', key);
+    document.addEventListener('fullscreenchange', fs);
+    return () => { window.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fs); io.disconnect(); };
+  }, [on, idx, count, go, stop]);
+
+  return (
+    <>
+      <button className="btn btn-dark" onClick={start}>▶ Present</button>
+      {on && (
+        <div className="present-bar" role="toolbar" aria-label="Presentation controls">
+          <button onClick={() => go(idx - 1)} disabled={idx === 0} aria-label="Previous">‹</button>
+          <span>{idx + 1} / {count}</span>
+          <button onClick={() => go(idx + 1)} disabled={idx >= count - 1} aria-label="Next">›</button>
+          <button className="present-exit" onClick={stop}>Exit</button>
+        </div>
+      )}
+    </>
   );
 }
 
