@@ -41,8 +41,8 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .dash { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
 .dash-side { position: sticky; top: 0; height: 100vh; background: var(--side); color: #c9ccd3; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .dash-brand { display: flex; gap: 11px; align-items: center; padding: 4px 8px 20px; margin-bottom: 8px; border-bottom: 1px solid #1e232d; min-width: 0; }
-.dash-brand > div b { color: #fff; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-brand > div span { font-size: 12px; color: #8b919c; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.dash-brand > div b { color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-brand > div span { font-size: 12.5px; color: #8b919c; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 .dash-brand > div { min-width: 0; }
 .dash-logo { flex: none; width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, #3b8ff0, #1757ac); display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 17px; box-shadow: 0 2px 8px rgba(37,125,224,.35); }
 .dash-logo.img { object-fit: contain; background: #fff; padding: 3px; box-shadow: none; }
@@ -55,15 +55,12 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .dash-nav a.on i { color: #6aabf1; }
 .dash-nav i { font-style: normal; width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
 .dash-nav i svg, .dash-tabbar i svg { display: block; }
-.dash-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: #161b24; border: 1px solid #222936; text-decoration: none; transition: background .15s, border-color .15s; }
+.gothic { font-family: 'Century Gothic', CenturyGothic, 'AppleGothic', var(--font-gothic), var(--font); letter-spacing: .01em; }
+.dash-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px 14px; border-radius: 12px; background: #161b24; border: 1px solid #222936; text-decoration: none; transition: background .15s, border-color .15s; }
 .dash-foot:hover { background: #1c2230; border-color: #2f3746; }
-.dash-agency { flex: none; background: #fff; border-radius: 9px; padding: 7px 9px; display: grid; place-items: center; }
-.dash-agency img { width: 72px; height: auto; display: block; }
-.dash-agency-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-.dash-agency-t small { font-size: 9.5px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; text-transform: uppercase; color: #7a808b; }
-.dash-agency-t b { color: #fff; font-size: 13px; font-weight: 700; }
-.dash-agency-go { display: none; margin-left: auto; color: #7a808b; font-size: 13px; }
-.dash-foot:hover .dash-agency-go { color: #fff; }
+.dash-foot small { font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #7a808b; }
+.dash-foot img { width: 132px; height: auto; display: block; }
+.dash-foot b { color: #fff; font-size: 15px; font-weight: 700; }
 
 .dash-main { min-width: 0; padding: 18px 28px 40px; display: flex; flex-direction: column; gap: 16px; }
 .dash-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -563,7 +560,7 @@ html.presenting .fs b { font-size: 28px; }
 .a-progress i { display: block; height: 100%; background: var(--a-brand); border-radius: 999px; transition: width .25s; }
 .a-drop-types { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
 .a-drop-types span { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #eef2f8; color: var(--a-sub); }
-.a-brand-name { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--a-ink); }
+.a-brand-name { font-family: 'Century Gothic', CenturyGothic, 'AppleGothic', var(--font-gothic), var(--font-sans), sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: var(--a-ink); }
 .a-login-logo { display: block; width: 150px; height: auto; margin: 0 auto 6px; }
 .a-shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .a-shot { border: 1px solid var(--a-line); border-radius: 12px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }

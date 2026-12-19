@@ -123,10 +123,10 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
     <div className="dash">
       <aside className="dash-side">
         <div className="dash-brand">
-          {logoUrl && /^https:\/\//.test(logoUrl)
+          {logoUrl && /^https:\/\//.test(logoUrl) && (
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={logoUrl} alt="" className="dash-logo img" />
-            : <span className="dash-logo">{brand.slice(0, 1).toUpperCase()}</span>}
+            <img src={logoUrl} alt="" className="dash-logo img" />
+          )}
           <div><b>{brand}</b>{sub && <span>{sub}</span>}</div>
         </div>
         <nav className="dash-nav" aria-label="Report sections">
@@ -138,12 +138,10 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
           ))}
         </nav>
         <a className="dash-foot" href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer" title="Visit biztalbox.com">
-          <span className="dash-agency">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/biztal-logo.png" alt="biztal" width={58} height={26} />
-          </span>
-          <span className="dash-agency-t"><small>Prepared by</small><b>{agency}</b></span>
-          <span className="dash-agency-go" aria-hidden>↗</span>
+          <small>Prepared by</small>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/biztal-logo-white.png" alt="biztal" width={132} height={56} />
+          <b className="gothic">{agency}</b>
         </a>
       </aside>
 
@@ -172,7 +170,7 @@ export function DashboardShell({ brand, sub, logoUrl, agency, period, months, cu
         <footer className="dash-footer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/biztal-logo.png" alt="" width={54} height={24} />
-          <span>Prepared by <a href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer"><b>{agency}</b></a> for {brand} · {period}</span>
+          <span>Prepared by <a href="https://biztalbox.com/" target="_blank" rel="noopener noreferrer"><b className="gothic">{agency}</b></a> for {brand} · {period}</span>
         </footer>
       </div>
 

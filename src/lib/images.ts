@@ -29,7 +29,7 @@ const MIN_W = 360, MIN_H = 160; // logos and icons are smaller than a real scree
 export function toolIn(text: string): AssetSource | null {
   const s = text.toLowerCase();
   if (/clarity/.test(s)) return 'clarity';
-  if (/(\bgsc\b|search\s*console|webmaster)/.test(s)) return 'gsc';
+  if (/(\bgsc\b|search\s*console|webmaster|ai\s*overview|\baio\b)/.test(s)) return 'gsc';
   if (/(\bga\s*4?\b|google\s*analytics|\banalytics\b)/.test(s)) return 'ga';
   return null;
 }

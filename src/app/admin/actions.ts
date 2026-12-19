@@ -158,6 +158,7 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     revalidatePath(`/admin/clients/${clientId}`);
     revalidatePath('/admin');
     const count = (s: string) => images.filter((i) => i.source === s).length;
+    if (count('other')) warnings.unshift({ sheet: 'Screenshots', message: `${count('other')} picture${count('other') > 1 ? 's' : ''} could not be matched to Search Console, Analytics or Clarity, so ${count('other') > 1 ? 'they are' : 'it is'} not shown yet. Choose the group in “Screenshots” below (or leave logos as they are).` });
     const found = ([
       ['headline number', Object.values(r.summary).filter((v) => v.current != null).length],
       ['keyword', r.keywords.length],
@@ -169,7 +170,7 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
       ['GSC screenshot', count('gsc')],
       ['GA screenshot', count('ga')],
       ['Clarity screenshot', count('clarity')],
-      ['other screenshot', count('other')],
+      ['ungrouped picture', count('other')],
     ] as [string, number][]).filter(([, n]) => n > 0).map(([label, n]) => ({ label: n === 1 ? label : `${label}s`, n }));
     return { ok: true, month, replaced: !!existing, published: opts.publish, found, fileName, errors: [], warnings, at };
   } catch (e) {
