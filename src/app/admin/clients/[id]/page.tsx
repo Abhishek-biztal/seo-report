@@ -44,7 +44,7 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
               <div className="a-step">1</div>
               <div>
                 <h2>Upload this month’s report</h2>
-                <p>Upload the Excel (numbers + GSC / GA / Clarity screenshots) or a PDF. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
+                <p>Upload the Excel. With the box below ticked it goes live on the client link straight away; untick it to keep it as a draft and check it first.</p>
               </div>
             </div>
             <UploadForm clientId={id} shareUrl={shareUrl} />
@@ -53,6 +53,17 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
           <section className="a-card">
             <div className="a-card-head">
               <div className="a-step">2</div>
+              <div>
+                <h2>Screenshots</h2>
+                <p>Put each tool’s screenshots in its own box. The client sees them under the same heading, with zoom and previous / next.</p>
+              </div>
+            </div>
+            <ScreenshotManager clientId={id} token={client.shareToken} months={reports.map((r) => r.month)} shots={shots} />
+          </section>
+
+          <section className="a-card">
+            <div className="a-card-head">
+              <div className="a-step">3</div>
               <div>
                 <h2>Months</h2>
                 <p>Publish a month to show it on the client link. Uploading the same month again replaces it.</p>
@@ -85,22 +96,12 @@ export default async function ClientAdmin({ params }: { params: Promise<{ id: st
             )}
           </section>
 
-          <section className="a-card">
-            <div className="a-card-head">
-              <div className="a-step">3</div>
-              <div>
-                <h2>Screenshots</h2>
-                <p>Screenshots from the Excel file go into Search Console, Analytics or Clarity. Fix a wrong group here, hide one, or add more.</p>
-              </div>
-            </div>
-            <ScreenshotManager clientId={id} token={client.shareToken} months={reports.map((r) => r.month)} shots={shots} />
-          </section>
         </div>
 
         <aside className="a-stack-lg">
           <section className="a-card a-share">
             <div className="a-card-head">
-              <div className="a-step">3</div>
+              <div className="a-step">4</div>
               <div>
                 <h2>Share with the client</h2>
                 <p>{published.length ? 'This link shows every published month.' : 'Publish a month first; until then the link shows “not published yet”.'}</p>

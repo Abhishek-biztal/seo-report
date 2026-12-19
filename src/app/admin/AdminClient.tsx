@@ -69,7 +69,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
     if (busy) return;
     const at = Date.now();
     const bad = (message: string) => setState({ ok: false, errors: [{ sheet: 'File', message }], warnings: [], at, fileName: file.name });
-    if (!/\.(xlsx|pdf)$/i.test(file.name) && file.type !== 'application/pdf') return bad('Upload an Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx).');
+    if (!/\.xlsx$/i.test(file.name)) return bad('Upload the Excel file (.xlsx). In Google Sheets choose File → Download → Microsoft Excel (.xlsx). Add screenshots in the Screenshots boxes below.');
     if (file.size > 80 * 1024 * 1024) return bad('The file is larger than 80 MB. Make it smaller and upload again.');
     setState(null);
     setBusy({ name: file.name, pct: 0, step: 'upload' });
@@ -109,7 +109,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
               {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
             </select>
           </label>
-          <span className="a-hint">Excel: leave on “Detect”. PDF: choose the month.</span>
+          <span className="a-hint">Leave on “Detect” unless the month comes out wrong.</span>
           <label className="a-inline-field a-check">
             <input ref={publishRef} type="checkbox" defaultChecked disabled={!!busy} />
             <span>Show on the client link right away</span>
@@ -121,7 +121,7 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) send(f); }}
         >
-          <input ref={inputRef} type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={!!busy}
+          <input ref={inputRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={!!busy}
             onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) send(f); }} />
           {busy ? (
             <>
@@ -135,9 +135,9 @@ export function UploadForm({ clientId, shareUrl }: { clientId: string; shareUrl?
               <div className="a-drop-icon" aria-hidden>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3" /></svg>
               </div>
-              <div className="a-drop-title">Drop the Excel or PDF file here, or <u>click to choose</u></div>
-              <div className="a-drop-sub">Excel (.xlsx) with numbers and GSC / GA / Clarity screenshots, or a PDF report · up to 80 MB</div>
-              <div className="a-drop-types"><span>.xlsx</span><span>.pdf</span></div>
+              <div className="a-drop-title">Drop the Excel file here, or <u>click to choose</u></div>
+              <div className="a-drop-sub">Your Google Sheet downloaded as Excel (.xlsx) · up to 80 MB</div>
+              
             </>
           )}
         </label>
@@ -231,21 +231,29 @@ export function AddClientButton({ label = '+ Add client', className = 'a-btn a-b
 export interface ShotRow { id: string; month: string; kind: string; source: string; title: string }
 
 /** Screenshots per month: change the group, hide, delete, or add one by hand. */
+const TOOLS = [
+  { id: 'gsc', label: 'Google Search Console', short: 'Search Console' },
+  { id: 'ga', label: 'Google Analytics', short: 'Analytics' },
+  { id: 'clarity', label: 'Microsoft Clarity', short: 'Clarity' },
+] as const;
+
+/** One box per tool: drop that tool's screenshots in its box. Pictures found in the Excel file land here too. */
 export function ScreenshotManager({ clientId, token, months, shots }: { clientId: string; token: string; months: string[]; shots: ShotRow[] }) {
   const router = useRouter();
   const [picked, setMonth] = useState(months[0] ?? '');
   const month = months.includes(picked) ? picked : (months[0] ?? '');
-  const [source, setSource] = useState('gsc');
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState<string>('');
+  const [drag, setDrag] = useState('');
   const [err, setErr] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
   const list = shots.filter((s) => s.month === month);
+  const loose = list.filter((s) => !TOOLS.some((t) => t.id === s.source));
 
-  const addFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+  const addFiles = async (source: string, files: FileList | File[] | null) => {
+    const arr = Array.from(files ?? []).filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
+    if (!arr.length || busy) return;
     setErr('');
-    for (const [n, file] of Array.from(files).entries()) {
-      setBusy(`Adding ${n + 1} of ${files.length}…`);
+    for (const [n, file] of arr.entries()) {
+      setBusy(`${source}:${n + 1}/${arr.length}`);
       try {
         const uploadId = crypto.randomUUID();
         const total = Math.max(1, Math.ceil(file.size / PIECE));
@@ -260,11 +268,12 @@ export function ScreenshotManager({ clientId, token, months, shots }: { clientId
       } catch { setErr(`${file.name}: the upload stopped. Please try again.`); break; }
     }
     setBusy('');
-    if (fileRef.current) fileRef.current.value = '';
     router.refresh();
   };
+  const move = async (id: string, source: string) => { setBusy('save'); await setShotSourceAction(clientId, id, source); setBusy(''); router.refresh(); };
+  const remove = async (id: string) => { if (!window.confirm('Remove this screenshot?')) return; setBusy('save'); await deleteAssetAction(clientId, id); setBusy(''); router.refresh(); };
 
-  if (!months.length) return <p className="a-hint">Upload a month first. Screenshots from the Excel file show up here.</p>;
+  if (!months.length) return <p className="a-hint">Upload the Excel first; then add the screenshots here.</p>;
   return (
     <div className="a-stack">
       <div className="a-upload-opts">
@@ -274,45 +283,63 @@ export function ScreenshotManager({ clientId, token, months, shots }: { clientId
             {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
           </select>
         </label>
-        <span className="a-hint">{list.filter((s) => ['gsc', 'ga', 'clarity'].includes(s.source)).length} shown on the client link</span>
+        <span className="a-hint">The client sees them in this order: Search Console → Analytics → Clarity.</span>
       </div>
-      {list.length === 0 ? <p className="a-hint">No screenshots for this month yet.</p> : (
-        <div className="a-shots">
-          {list.map((s) => (
-            <div key={s.id} className={`a-shot${['gsc', 'ga', 'clarity'].includes(s.source) ? '' : ' is-off'}`}>
-              <a href={`/r/${token}/file/${s.id}`} target="_blank" rel="noopener noreferrer" title="Open full size">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/r/${token}/file/${s.id}`} alt={s.title} loading="lazy" />
-              </a>
-              <div className="a-shot-meta">
-                <span className="a-shot-title" title={s.title}>{s.title}</span>
-                <select className="a-select a-select-sm" value={s.source} aria-label="Group"
-                  onChange={async (e) => { setBusy('Saving…'); await setShotSourceAction(clientId, s.id, e.target.value); setBusy(''); router.refresh(); }}>
-                  {s.source === 'other' && <option value="other">Not shown (choose)</option>}
-                  <option value="gsc">Search Console</option>
-                  <option value="ga">Analytics</option>
-                  <option value="clarity">Clarity</option>
-                  <option value="hidden">Hide</option>
-                </select>
-                <button type="button" className="a-btn a-btn-sm a-btn-quiet" onClick={async () => {
-                  if (!window.confirm('Delete this screenshot?')) return;
-                  setBusy('Deleting…'); await deleteAssetAction(clientId, s.id); setBusy(''); router.refresh();
-                }}>Delete</button>
-              </div>
+      <div className="a-tools">
+        {TOOLS.map((t) => {
+          const mine = list.filter((s) => s.source === t.id);
+          const working = busy.startsWith(`${t.id}:`);
+          return (
+            <div key={t.id} className={`a-tool a-tool-${t.id}`}>
+              <div className="a-tool-head"><i />{t.label}<span>{mine.length}</span></div>
+              {mine.map((s) => (
+                <div key={s.id} className="a-tool-shot">
+                  <a href={`/r/${token}/file/${s.id}`} target="_blank" rel="noopener noreferrer" title="Open full size">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/r/${token}/file/${s.id}`} alt={s.title} loading="lazy" />
+                  </a>
+                  <div className="a-tool-shot-row">
+                    <select className="a-select a-select-sm" value={s.source} aria-label="Move to" onChange={(e) => move(s.id, e.target.value)} disabled={!!busy}>
+                      {TOOLS.map((x) => <option key={x.id} value={x.id}>{x.short}</option>)}
+                      <option value="hidden">Hide</option>
+                    </select>
+                    <button type="button" className="a-btn a-btn-sm a-btn-quiet" onClick={() => remove(s.id)} disabled={!!busy}>Remove</button>
+                  </div>
+                </div>
+              ))}
+              <label className={`a-tool-drop${drag === t.id ? ' is-drag' : ''}${working ? ' is-busy' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setDrag(t.id); }} onDragLeave={() => setDrag('')}
+                onDrop={(e) => { e.preventDefault(); setDrag(''); addFiles(t.id, e.dataTransfer.files); }}>
+                <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden disabled={!!busy}
+                  onChange={(e) => { addFiles(t.id, e.currentTarget.files); e.currentTarget.value = ''; }} />
+                {working ? <><span className="a-spin" /> Adding {busy.split(':')[1]}…</> : <>+ Add {t.short} screenshot<small>drop images here or click</small></>}
+              </label>
             </div>
-          ))}
+          );
+        })}
+      </div>
+      {loose.length > 0 && (
+        <div className="a-loose">
+          <div className="a-loose-head">Not shown to the client ({loose.length}) · pictures from the Excel without a group, or hidden</div>
+          <div className="a-loose-row">
+            {loose.map((s) => (
+              <div key={s.id} className="a-tool-shot">
+                <a href={`/r/${token}/file/${s.id}`} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/r/${token}/file/${s.id}`} alt={s.title} loading="lazy" />
+                </a>
+                <div className="a-tool-shot-row">
+                  <select className="a-select a-select-sm" value="" aria-label="Show in" onChange={(e) => e.target.value && move(s.id, e.target.value)} disabled={!!busy}>
+                    <option value="">Show in…</option>
+                    {TOOLS.map((x) => <option key={x.id} value={x.id}>{x.short}</option>)}
+                  </select>
+                  <button type="button" className="a-btn a-btn-sm a-btn-quiet" onClick={() => remove(s.id)} disabled={!!busy}>Remove</button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
-      <div className="a-shot-add">
-        <span>Add screenshots by hand:</span>
-        <select className="a-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Group for new screenshots">
-          <option value="gsc">Search Console</option>
-          <option value="ga">Analytics</option>
-          <option value="clarity">Clarity</option>
-        </select>
-        <button type="button" className="a-btn a-btn-sm a-btn-primary" disabled={!!busy} onClick={() => fileRef.current?.click()}>{busy || '+ Choose images'}</button>
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => addFiles(e.currentTarget.files)} />
-      </div>
       {err && <div className="a-alert a-alert-bad"><div className="a-alert-icon">!</div><div>{err}</div></div>}
     </div>
   );

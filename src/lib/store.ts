@@ -379,7 +379,8 @@ export async function getByShareToken(token: string): Promise<ClientWithMonths |
   if (!token || token.length < 8) return null;
   const client = await db().getClientByToken(token);
   if (!client) return null;
-  const reports = await db().listReports(client.id, { publishedOnly: true, withData: true });
+  // months that were uploaded as a PDF only are no longer shown
+  const reports = (await db().listReports(client.id, { publishedOnly: true, withData: true })).filter((r) => !r.data.info.pdfOnly);
   const live = new Set(reports.map((r) => r.month));
   const assets = reports.length ? (await db().listAssets(client.id)).filter((a) => live.has(a.month)) : [];
   return { client, months: reports.map((r) => r.data), assets };

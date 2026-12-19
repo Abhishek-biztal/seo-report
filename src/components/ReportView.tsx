@@ -592,34 +592,18 @@ export function ReportView({ client, months, m, banner, onMonthChange, assets = 
   // SCREENSHOTS (GSC, GA, Clarity) from the Excel file
   const monthAssets = assets.filter((x) => x.month === r.info.reportMonth);
   const shots = monthAssets.filter((x) => x.kind === 'image' || x.kind === 'upload');
-  const pdf = monthAssets.find((x) => x.kind === 'pdf');
   const fileUrl = (id: string) => `${fileBase}/${id}`;
   const shown = SHOT_GROUPS.map((g) => ({ id: g.id, label: g.label, note: g.note, items: shots.filter((x) => x.source === g.id).map((x) => ({ id: x.id, url: fileUrl(x.id), title: x.title })) }));
   if (shown.some((g) => g.items.length)) {
     tabs.push({ id: 'screens', label: 'GSC, GA & Clarity', short: 'Screens', icon: '▣', content: <ShotGallery groups={shown} /> });
   }
-  // PDF report
-  if (pdf) {
-    tabs.push({ id: 'pdf', label: 'PDF report', short: 'PDF', icon: '⎙', content: (
-      <div className="card pdf-card">
-        <div className="ch"><b>{pdf.title || 'Report'}</b><span>{pdf.size >= 1024 * 1024 ? `${(pdf.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(pdf.size / 1024))} KB`}</span></div>
-        <div className="pdf-acts">
-          <a className="btn btn-dark" href={fileUrl(pdf.id)} target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
-          <a className="btn" href={`${fileUrl(pdf.id)}?download`}>⬇ Download</a>
-        </div>
-        <iframe className="pdf-frame" src={`${fileUrl(pdf.id)}#view=FitH`} title={pdf.title || 'PDF report'} />
-        <p className="pdf-print">The PDF report is attached on the online report.</p>
-      </div>
-    ) });
-  }
-
   const site = client.website ? client.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : undefined;
   const period = [monthLabel(r.info.reportMonth), r.info.periodStart && r.info.periodEnd ? `${fmtDate(r.info.periodStart)} – ${fmtDate(r.info.periodEnd)}` : null, `vs ${before}`].filter(Boolean).join(' · ');
   return (
     <Suspense>
       <DashboardShell brand={client.name} sub={site} logoUrl={client.logoUrl} agency={r.info.preparedBy || AGENCY} period={period}
         months={[...months].reverse().map((x) => ({ value: x.info.reportMonth, label: monthLabel(x.info.reportMonth) }))} current={r.info.reportMonth}
-        onMonthChange={onMonthChange} tabs={r.info.pdfOnly ? tabs.filter((t) => t.id === 'pdf' || t.id === 'screens') : tabs} banner={banner} />
+        onMonthChange={onMonthChange} tabs={tabs} banner={banner} />
     </Suspense>
   );
 }

@@ -7,7 +7,7 @@ import { SESSION_COOKIE, verifySession } from '@/lib/auth';
 import { parseReport } from '@/lib/parseReport';
 import * as store from '@/lib/store';
 import { extractImages } from '@/lib/images';
-import type { MonthlyReport, ParseIssue } from '@/lib/types';
+import type { ParseIssue } from '@/lib/types';
 
 async function requireAdmin() {
   const ok = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -103,12 +103,7 @@ export async function uploadChunkAction(clientId: string, uploadId: string, idx:
   return { ok: true };
 }
 
-const emptyReport = (client: { name: string; website: string }, month: string): MonthlyReport => ({
-  info: { clientName: client.name, website: client.website, reportMonth: month, periodStart: null, periodEnd: null, periodDays: null, preparedBy: '', summary: '', pdfOnly: true },
-  summary: {}, behaviour: {}, keywords: [], tracked: [], leads: [], regions: [], topPages: [], backlinks: [], highlights: [],
-});
-
-/** Joins the pieces and reads the file: an Excel report (numbers + screenshots) or a PDF report. */
+/** Joins the pieces and reads the Excel report (numbers + screenshots). */
 export async function finishUploadAction(clientId: string, uploadId: string, opts: { fileName: string; month: string; publish: boolean }): Promise<UploadState> {
   await requireAdmin();
   const at = Date.now();
@@ -125,18 +120,7 @@ export async function finishUploadAction(clientId: string, uploadId: string, opt
     const isPdf = buf.subarray(0, 1024).toString('latin1').includes('%PDF-');
     const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
 
-    if (isPdf) {
-      const month = monthField ?? (await store.listReportMeta(clientId)).map((r) => r.month).pop();
-      if (!month) return { ...fail('For a PDF, choose the report month above, then upload again.', at), fileName };
-      const existing = await store.getReport(clientId, month);
-      if (!existing) await store.saveDraft({ clientId, month, fileName, warnings: 0, data: emptyReport(client, month) });
-      await store.replaceAssets(clientId, month, 'pdf', [{ clientId, month, kind: 'pdf', source: 'pdf', title: fileName.replace(/\.pdf$/i, '') || 'Report', mime: 'application/pdf', sort: 0, data: buf }]);
-      if (opts.publish) await store.publishReport(clientId, month);
-      revalidatePath(`/admin/clients/${clientId}`);
-      revalidatePath('/admin');
-      const warnings: ParseIssue[] = monthField ? [] : [{ sheet: 'PDF', message: `No month was chosen, so the PDF was added to ${month}.` }];
-      return { ok: true, month, replaced: !!existing, published: opts.publish, found: [{ label: 'PDF report', n: 1 }], fileName, errors: [], warnings, at };
-    }
+    if (isPdf) return { ...fail('PDF reports are no longer used. Upload the Excel file, and add screenshots in the Screenshots boxes.', at), fileName };
     if (!isZip || /\.(xls|ods|csv|numbers)$/i.test(fileName)) {
       return { ...fail('Upload an Excel file (.xlsx) or a PDF. In Google Sheets choose File → Download → Microsoft Excel (.xlsx).', at), fileName };
     }
